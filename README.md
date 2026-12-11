@@ -222,6 +222,10 @@ uv run python tor.py details --country=jp
 
 時間欄位不帶時區，Onionoo 的時間是 UTC。Onionoo 還沒處理到描述檔的中繼（多半是剛加入的）沒有 `platform` 與四個頻寬欄位，存成 NULL。結構定義在 `dbtxt/relay_details.sql`，改既有資料庫的流程見 `AGENTS.md` 的「Schema 修改流程」。
 
+### relay_details_backfill 表
+
+記下事後回填進 `relay_details` 的列（migration 007），一列對應一筆回填的 `(created_at, fingerprint)`，另外記下取值的 consensus 時間與借用欄位的紀錄時間。用來把回填的資料跟 Onionoo 原本的資料分開，撤回的方法寫在遷移檔的開頭。背景見下面的「資料更正紀錄」。
+
 ### asn_count 表
 
 儲存 ASN 統計資料（請參閱 `dbtxt/asn_count.sql`）
@@ -338,6 +342,33 @@ PostgreSQL 換 major 版本時資料目錄不相容，不能只改映像標籤�
 3. 確認 `/api/readyz`、圖表端點與下一輪收集都正常之後，再刪掉 `data-pg17/` 與 `backup/` 的匯出檔
 
 18 版起資料放在 `data/18/docker`，掛載點是整個 `/var/lib/postgresql`。之後換 19 版也可以改用 `pg_upgrade --link`，在同一個掛載點裡直接升級。
+
+## 📋 資料更正紀錄
+
+### 2025 年的中繼漏收（2026-12 回填）
+
+2026-01-31 以前的收集程式逐筆寫入、每筆立即提交。Onionoo 回傳的中繼只要有一筆超過欄位限制，寫入就中止，同一個國家同一小時排在它後面的中繼全部沒有存到。2026-01-14 放寬 `platform`，2026-01-31 改成一個國家整批提交、出錯整批撤回，之後不會再只存到一部分，2026-04-18 再放寬其他欄位。
+
+| 地區 | 期間 | 原因 | 回填列數 |
+|---|---|---|---|
+| 台灣 | 2025-10-29 到 2026-01-13 | 一個中繼的 `platform` 有 41 字元，當時的上限是 40。2025-11-18 到 11-27 一筆都沒有存到 | 716 |
+| 台灣 | 2025-06-27 | 原因沒有查到 | 4 |
+| 香港 | 2025-10-24 到 2025-12-21，其中 11-20、11-21、11-26 沒有缺 | 四個中繼的 `consensus_weight` 超過當時的上限 32767 | 261 |
+| 日本 | 2025-06-16 到 2025-08-16 | 原因沒有查到，這段期間沒有權重超標的中繼，推測是 `platform` 或 `contact` 太長 | 1,620 |
+| 日本 | 2025-12-11 到 12-13 | 原因沒有查到 | 178 |
+
+漏收的日子由資料判定：2026-12-11 用 CollecTor 封存的 consensus 比對 2025-03 到 2026-04-17 每天最後一份快照，缺的運作中中繼有 3 個以上、而且占該國 consensus 兩成以上的日子才回填，韓國沒有符合的日子。漏收的日子裡，Pulse 記到的中繼在台灣 2025-10 以後不到兩成，日本 6 到 8 月約六成、12 月約一成，香港約七成五。`/api/summary` 與節點觀測頁在這段期間的中繼數因此偏低，例如台灣在 2025-12 只顯示 2 個，consensus 裡同期有 11 到 12 個。
+
+`tools/backfill_consensus.py` 用同一小時的 consensus 補回每天最後一份快照（`/api/summary` 只讀這一份）裡缺的運作中中繼。運作狀態、旗標、權重、版本、nickname 與三種路徑機率取自 consensus，重算 Pulse 原本存下的中繼時，這幾欄跟 Onionoo 的值有 99.7% 以上一致。AS、頻寬、`platform`、`contact`、`first_seen` 借用同一個中繼日期最接近的 Pulse 紀錄。`consensus_weight_fraction` 留空，2026-10-10 以前的快照都沒有這個值。補進去的每一列都記在 `relay_details_backfill`。
+
+回填之後仍然不準的地方：
+
+- 只補運作中的中繼，這幾段期間「停止運作」的數量仍然偏低
+- 香港補進去的 261 列、日本 2025-06 到 08 的 71 列在 Pulse 裡沒有其他紀錄可以借用，AS 與頻寬留空，這些日子的 AS 數與頻寬加總仍然偏低
+- 國家用 tor 附帶的 GeoIP 判斷，跟 Onionoo 的判斷在香港、日本約有一成以內的出入，台灣一致
+- 同一天其他小時的快照維持原樣
+
+2026-03-07 到 03-31 與 2026-07-08 到 08-23 所有國家都沒有快照，後者是收集程式停止，前者的原因沒有查到。兩段的原因都跟欄位限制無關，沒有回填，圖上維持缺口。2026-04-02 到 04-17 CollecTor 缺 consensus 封存檔，沒有比對。季報的數字在產生時就固定下來，2026 Q3 季報涵蓋 2026-04 以後，不受這次回填影響。
 
 ## 📄 授權
 
@@ -571,6 +602,10 @@ Stores detailed information about Tor relay nodes:
 
 Timestamps carry no time zone; Onionoo reports UTC. Relays whose descriptor Onionoo has not processed yet, usually ones that joined in the last few hours, have no `platform` and none of the four bandwidth fields, and those are stored as NULL. The schema is defined in `dbtxt/relay_details.sql`; see "Schema 修改流程" in `AGENTS.md` for changing an existing database.
 
+### relay_details_backfill Table
+
+Records the rows added to `relay_details` after the fact (migration 007), one row per backfilled `(created_at, fingerprint)`, with the consensus the values came from and the record the borrowed fields came from. It keeps backfilled data apart from what Onionoo returned; the migration file explains how to undo it. See "Data Corrections" below for the background.
+
 ### asn_count Table
 
 Stores ASN statistics (see `dbtxt/asn_count.sql`)
@@ -675,6 +710,33 @@ A PostgreSQL major version change needs a data migration, since the data directo
 3. After `/api/readyz`, the chart endpoints and the next collection run all check out, delete `data-pg17/` and the dump in `backup/`
 
 From version 18 the data lives in `data/18/docker`, with the whole `/var/lib/postgresql` as the mount point. A future move to 19 can use `pg_upgrade --link` in place within the same mount.
+
+## 📋 Data Corrections
+
+### Relays missed in 2025 (backfilled in 2026-12)
+
+Before 2026-01-31 the collector wrote one row at a time and committed each one. As soon as one relay returned by Onionoo exceeded a column limit, the writes stopped, and every relay after it in that country's hourly snapshot was lost. `platform` was widened on 2026-01-14. From 2026-01-31 each country is committed as a whole and rolled back on error, so a snapshot can no longer be saved halfway, and the other columns were widened on 2026-04-18.
+
+| Region | Period | Cause | Rows backfilled |
+|---|---|---|---|
+| Taiwan | 2025-10-29 to 2026-01-13 | One relay's `platform` was 41 characters, over the limit of 40 at the time. Nothing was saved from 2025-11-18 to 11-27 | 716 |
+| Taiwan | 2025-06-27 | Cause not found | 4 |
+| Hong Kong | 2025-10-24 to 2025-12-21, except 11-20, 11-21 and 11-26 | Four relays had a `consensus_weight` above the limit of 32767 at the time | 261 |
+| Japan | 2025-06-16 to 2025-08-16 | Cause not found; no relay exceeded the weight limit in this period, so most likely a long `platform` or `contact` | 1,620 |
+| Japan | 2025-12-11 to 12-13 | Cause not found | 178 |
+
+The affected days were identified from the data: on 2026-12-11 the last snapshot of each day from 2025-03 to 2026-04-17 was compared with the consensus archived by CollecTor, and a day was backfilled when at least 3 running relays were missing and they made up at least 20% of that country's relays in the consensus. No day in South Korea met this. On the affected days Pulse recorded under 20% of Taiwan's relays from 2025-10, about 60% of Japan's in June to August and about 10% in December, and about 75% of Hong Kong's. `/api/summary` and the relay observation page showed too few relays for those dates: Taiwan showed 2 relays in 2025-12, while the consensus had 11 to 12.
+
+`tools/backfill_consensus.py` adds the running relays missing from the last snapshot of each day (the only one `/api/summary` reads), using the consensus of the same hour. Running status, flags, weight, version, nickname and the three path-selection probabilities come from the consensus; recomputing the relays Pulse did save, these match Onionoo's values in more than 99.7% of rows. AS, bandwidth, `platform`, `contact` and `first_seen` are borrowed from the same relay's Pulse record nearest in date. `consensus_weight_fraction` is left NULL, as for every snapshot before 2026-10-10. Every added row is recorded in `relay_details_backfill`.
+
+What remains off after the backfill:
+
+- Only running relays were added, so the number of stopped relays in these periods is still too low
+- All 261 rows added for Hong Kong and 71 rows for Japan in 2025-06 to 08 have no other Pulse record to borrow from, so AS and bandwidth are empty and the AS count and total bandwidth for those days are still too low
+- Countries come from the GeoIP file shipped with tor, which differs from Onionoo's for up to about 10% of relays in Hong Kong and Japan; Taiwan matches
+- Snapshots from other hours of the same day are unchanged
+
+2026-03-07 to 03-31 and 2026-07-08 to 08-23 have no snapshots for any country. The second period is when the collector stopped; the cause of the first was not found. Neither is caused by the column limits; they are not backfilled and stay as gaps in the charts. CollecTor has no consensus archive for 2026-04-02 to 04-17, so those days were not compared. Quarterly report figures are frozen when the report is generated, and the 2026 Q3 report covers 2026-04 onward, so it is not affected.
 
 ## 📄 License
 
