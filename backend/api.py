@@ -1,9 +1,9 @@
 """
 anoni.net Pulse API（Tor 中繼節點觀測）
 
-This module provides a FastAPI application for storing and visualizing
-daily observational data about Tor network activity. It exposes endpoints
-for generating Vega-Lite compatible graphics and accessing network statistics.
+This module provides a FastAPI application that serves the Tor relay
+observations collected by tor.py: the per-country summary that the anoni.net
+Pulse page draws, plus health and freshness checks.
 
 The API is designed to be consumed by frontend applications and supports
 CORS for cross-origin requests.
@@ -20,11 +20,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from countries import COUNTRIES, DAILY_COUNTRIES
 from pgdb import PG_CONN, getenv
-from routers import summary, vega
+from routers import summary
 
 logger = logging.getLogger(__name__)
 
-TAG_META = [{"name": "vega", "description": "For Vega-Lite output graphics."}]
+TAG_META = [{"name": "summary", "description": "Data for the anoni.net Pulse page."}]
 
 
 _cors_origins_raw = getenv("CORS_ALLOW_ORIGINS", "")
@@ -36,7 +36,7 @@ CORS_ALLOW_CREDENTIALS = _cors_allow_credentials_raw in {"1", "true", "yes", "on
 app = FastAPI(
     title="anoni.net Pulse API",
     description="Tor relay observations collected by anoni.net (Pulse).",
-    version="2026.12.11.3",
+    version="2026.12.11.4",
     # FastAPI 標記 root_path 參數為 deprecated，建議改用 fastapi run --root-path。2026-12-11 實測
     # 改用 --root-path 之後 /api/healthz、/api/readme 等路徑全部 404，compose 的健康檢查與正式機的
     # 網址都會失效，所以維持在這裡設定，啟動時的 DeprecationWarning 可以忽略
@@ -68,7 +68,6 @@ app.add_middleware(
 )
 
 # Include routers
-app.include_router(vega.router)
 app.include_router(summary.router)
 
 
@@ -98,7 +97,7 @@ def readyz(response: Response):
 
     Returns 503 when the database is unreachable so that container
     healthchecks and uptime monitors see the failure. A 200 here means the
-    vega endpoints can actually serve data.
+    summary endpoint can actually serve data.
     """
     response.headers["Cache-Control"] = "no-store"
     if not PG_CONN:

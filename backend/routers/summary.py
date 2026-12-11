@@ -5,11 +5,11 @@ One request per country returns everything the page draws: daily totals, the
 daily spread of Tor release series and of full versions, and the ASNs, versions
 and flags of the most recent snapshot.
 
-Each day is represented by its last hourly snapshot instead of every relay seen
-during the day. The vega endpoints aggregate a country's whole history on every
-call; for the United States the flags query took about 52 seconds in 2026-10.
-Reading one snapshot per day over a bounded window keeps every country under a
-second, which matters because the site rebuilds the page hourly.
+Each day is represented by its last snapshot instead of every relay seen during
+the day. The vega endpoints, removed in 2026-12, aggregated every snapshot of a
+day and took about 52 seconds for the United States flags. Reading one snapshot
+per day over a bounded window keeps every country under a second, which matters
+because the site rebuilds the page hourly.
 """
 
 from datetime import date, datetime
