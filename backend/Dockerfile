@@ -25,6 +25,10 @@ RUN \
     uv sync --locked --no-dev && \
     rm -rf /var/cache/apk/* /var/lib/apk/* /etc/apk/cache/*
 
+# uv run 預設會先同步整個專案，連 dev 相依（ruff、httpx）一起裝，容器每次啟動都要連 PyPI 下載，
+# 連不上時 collect 與 API 都起不來。映像建置時已經 uv sync --no-dev，執行時不再同步
+ENV UV_NO_SYNC=1
+
 # 國家清單在 countries.py，tor.py collect 一次一個依序收集，新增國家不必改這裡
 RUN \
     echo "@reboot cd /app; uv run tor.py collect" >> /etc/crontabs/root && \

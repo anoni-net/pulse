@@ -36,7 +36,7 @@ CORS_ALLOW_CREDENTIALS = _cors_allow_credentials_raw in {"1", "true", "yes", "on
 app = FastAPI(
     title="anoni.net Pulse API",
     description="Tor relay observations collected by anoni.net (Pulse).",
-    version="2026.12.11.2",
+    version="2026.12.11.3",
     # FastAPI 標記 root_path 參數為 deprecated，建議改用 fastapi run --root-path。2026-12-11 實測
     # 改用 --root-path 之後 /api/healthz、/api/readme 等路徑全部 404，compose 的健康檢查與正式機的
     # 網址都會失效，所以維持在這裡設定，啟動時的 DeprecationWarning 可以忽略

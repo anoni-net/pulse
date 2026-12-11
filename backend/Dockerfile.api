@@ -24,6 +24,10 @@ RUN \
     uv sync --locked --no-dev && \
     rm -rf /var/cache/apk/* /var/lib/apk/* /etc/apk/cache/*
 
+# uv run 預設會先同步整個專案，連 dev 相依（ruff、httpx）一起裝，容器每次啟動都要連 PyPI 下載，
+# 連不上時 collect 與 API 都起不來。映像建置時已經 uv sync --no-dev，執行時不再同步
+ENV UV_NO_SYNC=1
+
 # readyz，不是 healthz：healthz 只回應用程式版本，資料庫連不上時照樣綠。
 # compose 會覆蓋這一段，這裡對齊是為了直接跑 image 的情況。
 HEALTHCHECK --interval=30s --timeout=6s --retries=3 \
