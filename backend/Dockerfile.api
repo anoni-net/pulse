@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:0.13.12 AS uvbin
 
-FROM python:3.14.8-alpine3.24
+FROM python:3.15.0-alpine3.24
 
 WORKDIR /app
 ADD pyproject.toml \
