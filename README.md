@@ -352,10 +352,10 @@ PostgreSQL 換 major 版本時資料目錄不相容，不能只改映像標籤�
 | 地區 | 期間 | 原因 | 回填列數 |
 |---|---|---|---|
 | 台灣 | 2025-10-29 到 2026-01-13 | 一個中繼的 `platform` 有 41 字元，當時的上限是 40。2025-11-18 到 11-27 一筆都沒有存到 | 716 |
-| 台灣 | 2025-06-27 | 沒有找到是哪一個中繼 | 4 |
+| 台灣 | 2025-06-27 | 原因沒有查到 | 4 |
 | 香港 | 2025-10-24 到 2025-12-21，其中 11-20、11-21、11-26 沒有缺 | 四個中繼的 `consensus_weight` 超過當時的上限 32767 | 261 |
-| 日本 | 2025-06-16 到 2025-08-16 | 沒有找到是哪一個中繼，推測是 `platform` 或 `contact` 太長 | 1,620 |
-| 日本 | 2025-12-11 到 12-13 | 沒有找到是哪一個中繼，同一週有一批新中繼加入又在幾天內停止 | 178 |
+| 日本 | 2025-06-16 到 2025-08-16 | 原因沒有查到，這段期間沒有權重超標的中繼，推測是 `platform` 或 `contact` 太長 | 1,620 |
+| 日本 | 2025-12-11 到 12-13 | 原因沒有查到 | 178 |
 
 漏收的日子由資料判定：2026-12-11 用 CollecTor 封存的 consensus 比對 2025-03 到 2026-04-17 每天最後一份快照，缺的運作中中繼有 3 個以上、而且占該國 consensus 兩成以上的日子才回填，韓國沒有符合的日子。漏收的日子裡，Pulse 記到的中繼在台灣 2025-10 以後不到兩成，日本 6 到 8 月約六成、12 月約一成，香港約七成五。`/api/summary` 與節點觀測頁在這段期間的中繼數因此偏低，例如台灣在 2025-12 只顯示 2 個，consensus 裡同期有 11 到 12 個。
 
@@ -364,7 +364,7 @@ PostgreSQL 換 major 版本時資料目錄不相容，不能只改映像標籤�
 回填之後仍然不準的地方：
 
 - 只補運作中的中繼，這幾段期間「停止運作」的數量仍然偏低
-- 香港補進去的中繼在 Pulse 裡沒有其他紀錄可以借用，這段期間香港的 AS 數與頻寬加總仍然偏低
+- 香港補進去的 261 列、日本 2025-06 到 08 的 71 列在 Pulse 裡沒有其他紀錄可以借用，AS 與頻寬留空，這些日子的 AS 數與頻寬加總仍然偏低
 - 國家用 tor 附帶的 GeoIP 判斷，跟 Onionoo 的判斷在香港、日本約有一成以內的出入，台灣一致
 - 同一天其他小時的快照維持原樣
 
@@ -720,10 +720,10 @@ Before 2026-01-31 the collector wrote one row at a time and committed each one. 
 | Region | Period | Cause | Rows backfilled |
 |---|---|---|---|
 | Taiwan | 2025-10-29 to 2026-01-13 | One relay's `platform` was 41 characters, over the limit of 40 at the time. Nothing was saved from 2025-11-18 to 11-27 | 716 |
-| Taiwan | 2025-06-27 | The relay was not identified | 4 |
+| Taiwan | 2025-06-27 | Cause not found | 4 |
 | Hong Kong | 2025-10-24 to 2025-12-21, except 11-20, 11-21 and 11-26 | Four relays had a `consensus_weight` above the limit of 32767 at the time | 261 |
-| Japan | 2025-06-16 to 2025-08-16 | The relay was not identified; most likely a long `platform` or `contact` | 1,620 |
-| Japan | 2025-12-11 to 12-13 | The relay was not identified; a batch of new relays joined that week and stopped within days | 178 |
+| Japan | 2025-06-16 to 2025-08-16 | Cause not found; no relay exceeded the weight limit in this period, so most likely a long `platform` or `contact` | 1,620 |
+| Japan | 2025-12-11 to 12-13 | Cause not found | 178 |
 
 The affected days were identified from the data: on 2026-12-11 the last snapshot of each day from 2025-03 to 2026-04-17 was compared with the consensus archived by CollecTor, and a day was backfilled when at least 3 running relays were missing and they made up at least 20% of that country's relays in the consensus. No day in South Korea met this. On the affected days Pulse recorded under 20% of Taiwan's relays from 2025-10, about 60% of Japan's in June to August and about 10% in December, and about 75% of Hong Kong's. `/api/summary` and the relay observation page showed too few relays for those dates: Taiwan showed 2 relays in 2025-12, while the consensus had 11 to 12.
 
@@ -732,7 +732,7 @@ The affected days were identified from the data: on 2026-12-11 the last snapshot
 What remains off after the backfill:
 
 - Only running relays were added, so the number of stopped relays in these periods is still too low
-- The relays added for Hong Kong have no other Pulse record to borrow from, so Hong Kong's AS count and total bandwidth for that period are still too low
+- All 261 rows added for Hong Kong and 71 rows for Japan in 2025-06 to 08 have no other Pulse record to borrow from, so AS and bandwidth are empty and the AS count and total bandwidth for those days are still too low
 - Countries come from the GeoIP file shipped with tor, which differs from Onionoo's for up to about 10% of relays in Hong Kong and Japan; Taiwan matches
 - Snapshots from other hours of the same day are unchanged
 
