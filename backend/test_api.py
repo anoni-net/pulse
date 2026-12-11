@@ -10,6 +10,7 @@ CI 的 api job 用 PostgreSQL 服務容器執行，PG_CONN 指向一個空的資
 - summary、readyz、freshness 回得出來
 - 多個執行緒同時打端點，共用的快取不出錯
 - 收集器整批寫入，同一份快照重複寫入不會多出列
+- 每天收一份的國家，當天已經有快照時不再收
 """
 
 import os
@@ -188,6 +189,20 @@ def test_collector_idempotent() -> None:
     print("collector: 整批寫入", after, "列，重複寫入不增加")
 
 
+def test_daily_due() -> None:
+    today = NOW.replace(hour=0)  # 測試資料裡 us 在 NOW 當天 00:00 有一份快照
+    cases = [
+        ("tw", today.replace(hour=1), True),  # 每小時收的國家一律要收
+        ("us", today.replace(hour=5), False),  # 當天已經有快照
+        ("us", today + timedelta(days=1, hours=2), False),  # 還沒到 UTC 3 點
+        ("us", today + timedelta(days=1, hours=3), True),
+        ("de", today.replace(hour=5), True),  # 測試資料沒有 de
+    ]
+    for country, now, want in cases:
+        assert tor.is_due(country, now) is want, (country, now, want)
+    print("collect: 每天一份的國家，當天收過就不再收")
+
+
 def test_vega_matches_old_sql(client: TestClient) -> None:
     with psycopg.connect(PG_CONN) as conn:
         for endpoint in OLD_SQL:
@@ -221,6 +236,8 @@ def test_other_endpoints(client: TestClient) -> None:
     assert client.get("/readyz").json() == {"status": "ok", "db": "ok"}
     resp = client.get("/freshness")
     assert resp.status_code == 200 and "countries" in resp.json()
+    interval = {c["country"]: c["interval"] for c in resp.json()["countries"]}
+    assert interval["us"] == "daily" and interval["tw"] == "hourly", interval
     print("summary、readyz、freshness 正常")
 
 
@@ -242,6 +259,7 @@ def main() -> int:
     setup_db()
     load_fixture()
     test_collector_idempotent()
+    test_daily_due()
     with TestClient(api.app) as client:
         test_vega_matches_old_sql(client)
         test_limit_bounds(client)
