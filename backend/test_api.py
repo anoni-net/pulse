@@ -88,16 +88,21 @@ def old_rows(conn, endpoint: str, country: str, limit: int) -> list[tuple]:
     if endpoint == "node_type":
         out = []
         for r in rows:
-            out += [(day(r[0]), r[1], "guard"), (day(r[0]), r[2], "middle"),
-                    (day(r[0]), r[3], "exit")]
+            out += [
+                (day(r[0]), r[1], "guard"),
+                (day(r[0]), r[2], "middle"),
+                (day(r[0]), r[3], "exit"),
+            ]
         return out
     return [(day(r[0]), r[2], r[1]) for r in rows]
 
 
 def new_rows(endpoint: str, body: list[dict]) -> list[tuple]:
     if endpoint == "running":
-        return [(b["created_at"], b["count"], b["running"], float(b["observed_bandwidth"]))
-                for b in body]
+        return [
+            (b["created_at"], b["count"], b["running"], float(b["observed_bandwidth"]))
+            for b in body
+        ]
     if endpoint == "version":
         return [(b["created_at"], b["count"], b["version"]) for b in body]
     if endpoint == "asn":
@@ -137,13 +142,15 @@ def relay(i: int, country: str, published: datetime, rng: random.Random) -> dict
 
 
 def snapshot(country: str, published: datetime, n: int, rng: random.Random) -> Details:
-    return Details.model_validate({
-        "version": "8.0",
-        "build_revision": "test",
-        "relays_published": published.isoformat(sep=" "),
-        "bridges_published": published.isoformat(sep=" "),
-        "relays": [relay(i, country, published, rng) for i in range(n)],
-    })
+    return Details.model_validate(
+        {
+            "version": "8.0",
+            "build_revision": "test",
+            "relays_published": published.isoformat(sep=" "),
+            "bridges_published": published.isoformat(sep=" "),
+            "relays": [relay(i, country, published, rng) for i in range(n)],
+        }
+    )
 
 
 class FakeOnionoo:
@@ -180,8 +187,9 @@ def test_collector_idempotent() -> None:
     with psycopg.connect(PG_CONN) as conn:
         before = conn.execute("select count(*) from relay_details").fetchone()[0]
     rng = random.Random(1)
-    FakeOnionoo.queue.append(snapshot("tw", (NOW - timedelta(days=DAYS - 1)).replace(hour=3),
-                                      20, rng))
+    FakeOnionoo.queue.append(
+        snapshot("tw", (NOW - timedelta(days=DAYS - 1)).replace(hour=3), 20, rng)
+    )
     assert tor.fetch_and_save("tw")
     with psycopg.connect(PG_CONN) as conn:
         after = conn.execute("select count(*) from relay_details").fetchone()[0]
@@ -208,8 +216,9 @@ def test_vega_matches_old_sql(client: TestClient) -> None:
         for endpoint in OLD_SQL:
             for country in ("tw", "us"):
                 for limit in (1, 2, 7, 45, 89, 90):
-                    resp = client.get(f"/vega/tor/relays/{endpoint}",
-                                      params={"country": country, "limit": limit})
+                    resp = client.get(
+                        f"/vega/tor/relays/{endpoint}", params={"country": country, "limit": limit}
+                    )
                     assert resp.status_code == 200, resp.text
                     got = new_rows(endpoint, resp.json())
                     want = old_rows(conn, endpoint, country, limit)
@@ -247,7 +256,9 @@ def test_concurrent(client: TestClient) -> None:
         c.clear()
     paths = [
         f"/vega/tor/relays/{e}?country={c}&limit={limit}"
-        for e in OLD_SQL for c in ("tw", "us") for limit in (3, 30)
+        for e in OLD_SQL
+        for c in ("tw", "us")
+        for limit in (3, 30)
     ] + [f"/summary?country={c}&days={d}" for c in ("tw", "us") for d in (7, 60)]
     with ThreadPoolExecutor(max_workers=16) as pool:
         codes = list(pool.map(lambda p: client.get(p).status_code, paths * 4))

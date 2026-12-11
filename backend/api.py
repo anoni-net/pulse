@@ -1,5 +1,5 @@
 """
-Anoni.net Tor-Watcher API
+anoni.net Pulse API（Tor 中繼節點觀測）
 
 This module provides a FastAPI application for storing and visualizing
 daily observational data about Tor network activity. It exposes endpoints
@@ -12,7 +12,6 @@ CORS for cross-origin requests.
 from __future__ import annotations
 
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
 import psycopg
@@ -20,6 +19,7 @@ from fastapi import FastAPI, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from countries import COUNTRIES, DAILY_COUNTRIES
+from pgdb import PG_CONN, getenv
 from routers import summary, vega
 
 logger = logging.getLogger(__name__)
@@ -27,37 +27,30 @@ logger = logging.getLogger(__name__)
 TAG_META = [{"name": "vega", "description": "For Vega-Lite output graphics."}]
 
 
-def _getenv(name: str, default: str | None = None) -> str | None:
-    value = os.getenv(name, default)
-    if value is None:
-        return None
-    value = value.strip()
-    return value or None
-
-
-PG_CONN = _getenv("PG_CONN")
-
-_cors_origins_raw = _getenv("CORS_ALLOW_ORIGINS", "")
+_cors_origins_raw = getenv("CORS_ALLOW_ORIGINS", "")
 CORS_ALLOW_ORIGINS = [o.strip() for o in (_cors_origins_raw or "").split(",") if o.strip()]
 
-_cors_allow_credentials_raw = (_getenv("CORS_ALLOW_CREDENTIALS", "false") or "false").lower()
+_cors_allow_credentials_raw = (getenv("CORS_ALLOW_CREDENTIALS", "false") or "false").lower()
 CORS_ALLOW_CREDENTIALS = _cors_allow_credentials_raw in {"1", "true", "yes", "on"}
 
 app = FastAPI(
-    title="Anoni.net Tor-Watcher API",
-    description="Store daily observational datas.",
-    version="2026.12.11.1",
+    title="anoni.net Pulse API",
+    description="Tor relay observations collected by anoni.net (Pulse).",
+    version="2026.12.11.2",
+    # FastAPI 標記 root_path 參數為 deprecated，建議改用 fastapi run --root-path。2026-12-11 實測
+    # 改用 --root-path 之後 /api/healthz、/api/readme 等路徑全部 404，compose 的健康檢查與正式機的
+    # 網址都會失效，所以維持在這裡設定，啟動時的 DeprecationWarning 可以忽略
     root_path="/api",
     docs_url="/readme",
     openapi_tags=TAG_META,
     contact={
-        "name": "Anoni.net",
+        "name": "anoni.net",
         "url": "https://anoni.net/",
         "email": "whisper@anoni.net",
     },
     license_info={
-        "name": "GPL-3.0",
-        "url": "https://github.com/anoni-net/docs/blob/main/asn_coverage/LICENSE",
+        "name": "MIT",
+        "url": "https://github.com/anoni-net/pulse/blob/main/LICENSE",
     },
 )
 
@@ -157,13 +150,15 @@ def freshness(response: Response, hours: int = Query(4, ge=1, le=168)):
         latest = rows.get(code)
         age = (now - latest).total_seconds() / 3600 if latest else None
         threshold = hours + 24 if code in DAILY_COUNTRIES else hours
-        countries.append({
-            "country": code,
-            "latest": latest,
-            "age_hours": None if age is None else round(age, 1),
-            "interval": "daily" if code in DAILY_COUNTRIES else "hourly",
-            "stale": age is None or age > threshold,
-        })
+        countries.append(
+            {
+                "country": code,
+                "latest": latest,
+                "age_hours": None if age is None else round(age, 1),
+                "interval": "daily" if code in DAILY_COUNTRIES else "hourly",
+                "stale": age is None or age > threshold,
+            }
+        )
     stale = [c["country"] for c in countries if c["stale"]]
     return {
         "status": "stale" if stale else "ok",

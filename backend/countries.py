@@ -4,11 +4,29 @@
 亞洲的地區在前，德國、荷蘭、美國是中繼最多的地區，留著當作參照。
 """
 
+from enum import Enum
+
 COUNTRIES = (
-    "tw", "hk", "mo", "jp", "kr", "sg", "vn", "in",
-    "id", "my", "ph", "th",
-    "de", "nl", "us",
+    "tw",
+    "hk",
+    "mo",
+    "jp",
+    "kr",
+    "sg",
+    "vn",
+    "in",
+    "id",
+    "my",
+    "ph",
+    "th",
+    "de",
+    "nl",
+    "us",
 )
+
+# API 的 country 參數，值是 COUNTRIES 裡的代碼，新增國家只改上面的清單
+Country = Enum("Country", {code.upper(): code for code in COUNTRIES}, type=str)
+Country.__doc__ = "Country code for Tor relay queries, one of the collected countries."
 
 # 參照國家每天只收一份快照。三國合計約 6,700 個中繼，占每份快照的 95%，每小時收的話一年多出
 # 約 6,000 萬列，頁面（/api/summary）卻只讀每天最後一份。2026-12-11 起改成每天一份。

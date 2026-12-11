@@ -11,7 +11,8 @@ import psycopg
 logger = logging.getLogger(__name__)
 
 
-def _getenv(name: str, default: str | None = None) -> str | None:
+def getenv(name: str, default: str | None = None) -> str | None:
+    """讀環境變數，去掉前後空白，空字串當成沒有設定。"""
     value = os.getenv(name, default)
     if value is None:
         return None
@@ -19,7 +20,7 @@ def _getenv(name: str, default: str | None = None) -> str | None:
     return value or None
 
 
-PG_CONN = _getenv("PG_CONN")
+PG_CONN = getenv("PG_CONN")
 
 
 class PGConn:
@@ -29,7 +30,7 @@ class PGConn:
         if not PG_CONN:
             raise RuntimeError(
                 "PG connection string is not configured. "
-                'Set environment variable "PG_CONN" (see .env.example).'
+                'Set environment variable "PG_CONN" (see .env.sample).'
             )
 
         self.conn = psycopg.connect(PG_CONN)
@@ -53,37 +54,3 @@ class PGConn:
                 self.cur.close()
             finally:
                 self.conn.close()
-
-    def save_one(self) -> None:
-        """save one"""
-        self.cur.execute("INSERT INTO test (num, data) VALUES (%s, %s)", (121, "asdds"))
-
-    def show_all(self) -> None:
-        """Show All"""
-        self.cur.execute("SELECT * FROM test")
-
-        for row in self.cur.fetchall():
-            logger.info("row=%s", row)
-
-
-def create_table_relay_details():
-    with PGConn() as pg:
-        with open("./dbtxt/relay_details.sql", "r", encoding="utf-8") as files:
-            sql = files.read()
-            pg.cur.execute(sql)
-
-
-def create_table_asn_count():
-    with PGConn() as pg:
-        with open("./dbtxt/asn_count.sql", "r", encoding="utf-8") as files:
-            sql = files.read()
-            pg.cur.execute(sql)
-
-
-if __name__ == "__main__":
-    # with PGConn() as pg:
-    #    pg.save_one()
-    #    pg.show_all()
-
-    # create_table_relay_details()
-    create_table_asn_count()

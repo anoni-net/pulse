@@ -21,7 +21,7 @@ COPY --from=uvbin /uv /uvx /bin/
 RUN \
     apk update && apk upgrade && \
     apk add --no-cache ca-certificates && \
-    uv sync && \
+    uv sync --locked --no-dev && \
     rm -rf /var/cache/apk/* /var/lib/apk/* /etc/apk/cache/*
 
 # readyz，不是 healthz：healthz 只回應用程式版本，資料庫連不上時照樣綠。

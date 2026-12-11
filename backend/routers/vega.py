@@ -15,7 +15,7 @@ from cachetools import TTLCache, cached
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 
-from countries import COUNTRIES
+from countries import Country
 from pgdb import PGConn
 
 CACHE_TTL_SECONDS = 300
@@ -49,11 +49,6 @@ router = APIRouter(
     dependencies=[Depends(cache_headers)],
     responses={status.HTTP_404_NOT_FOUND: {"description": "Not found"}},
 )
-
-
-# 跟收集的國家同一份清單（countries.py），新增國家只改那裡
-Country = Enum("Country", {code.upper(): code for code in COUNTRIES}, type=str)
-Country.__doc__ = "Country code for Tor relay queries, one of the collected countries."
 
 
 class NodeType(Enum):
