@@ -19,8 +19,8 @@ from cachetools import TTLCache, cached
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
+from countries import Country
 from pgdb import PGConn
-from routers.vega import Country
 
 CACHE_TTL_SECONDS = 300
 
@@ -120,7 +120,9 @@ SNAPS = """
     )
 """
 
-DAILY_SQL = SNAPS + """
+DAILY_SQL = (
+    SNAPS
+    + """
     SELECT s.dt, s.ts,
            count(*) FILTER (WHERE r.running),
            count(*) FILTER (WHERE NOT r.running),
@@ -135,8 +137,11 @@ DAILY_SQL = SNAPS + """
     GROUP BY s.dt, s.ts
     ORDER BY s.dt
 """
+)
 
-SERIES_SQL = SNAPS + """
+SERIES_SQL = (
+    SNAPS
+    + """
     SELECT s.dt,
            split_part(r.version, '.', 1) || '.' || split_part(r.version, '.', 2)
                || '.' || split_part(r.version, '.', 3) AS series,
@@ -147,8 +152,11 @@ SERIES_SQL = SNAPS + """
     GROUP BY 1, 2
     ORDER BY 1, 2
 """
+)
 
-VERSIONS_SQL = SNAPS + """
+VERSIONS_SQL = (
+    SNAPS
+    + """
     SELECT s.dt, r.version, count(*)
     FROM snaps s
     JOIN relay_details r ON r.created_at = s.ts AND r.country = %(country)s
@@ -156,6 +164,7 @@ VERSIONS_SQL = SNAPS + """
     GROUP BY 1, 2
     ORDER BY 1, 2
 """
+)
 
 LATEST_TS_SQL = """
     SELECT max(created_at) FROM relay_details
@@ -193,8 +202,18 @@ def build_summary(country: str, days: int) -> Summary:
     with PGConn() as pg_conn:
         cur = pg_conn.cur
         daily = [
-            Daily(date=r[0], snapshot=r[1], running=r[2], stopped=r[3], bandwidth=r[4],
-                  asns=r[5], guard=r[6], middle=r[7], exit=r[8], weight=r[9])
+            Daily(
+                date=r[0],
+                snapshot=r[1],
+                running=r[2],
+                stopped=r[3],
+                bandwidth=r[4],
+                asns=r[5],
+                guard=r[6],
+                middle=r[7],
+                exit=r[8],
+                weight=r[9],
+            )
             for r in cur.execute(DAILY_SQL, params).fetchall()
         ]
         series = [
@@ -221,8 +240,9 @@ def build_summary(country: str, days: int) -> Summary:
                 FlagCount(flag=r[0], count=r[1])
                 for r in cur.execute(LATEST_FLAG_SQL, params).fetchall()
             ]
-    return Summary(country=country, days=days, daily=daily, series=series, versions=versions,
-                   latest=latest)
+    return Summary(
+        country=country, days=days, daily=daily, series=series, versions=versions, latest=latest
+    )
 
 
 @router.get("")

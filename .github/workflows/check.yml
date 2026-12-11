@@ -1,5 +1,5 @@
 name: check
-# ruff、模組匯入，以及兩個 Docker 映像能不能 build。部署在 m6 手動進行，這裡不推映像。
+# ruff（lint 與排版）、模組匯入、接上 PostgreSQL 的測試，以及兩個 Docker 映像能不能 build。部署在 m6 手動進行，這裡不推映像。
 on:
   push:
     branches: [main]
@@ -23,10 +23,12 @@ jobs:
       - name: Sync packages
         run: uv sync --locked
       - name: Ruff
-        run: uv run ruff check .
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
       # 不需要資料庫，確認相依升級之後模組還載入得起來
       - name: Import
-        run: uv run python -c "import api, tor, tor_onionoo, ooni, pgdb, structs"
+        run: uv run python -c "import api, tor, tor_onionoo, ooni, pgdb, structs, countries"
       # Onionoo 回傳缺欄位的中繼時，要能解析而不是整批失敗
       - name: Structs
         run: uv run python test_structs.py

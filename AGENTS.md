@@ -54,14 +54,17 @@ docker-compose logs -f
 ```
 backend/
 ├── api.py              # FastAPI 進入點，含 CORS / healthz / readyz / freshness
-├── countries.py        # 收集的國家清單，收集排程與 API 共用
-├── tor.py              # Click CLI，fetch → validate → upsert
+├── countries.py        # 收集的國家清單與 API 的 Country enum，收集排程與 API 共用
+├── tor.py              # Click CLI，fetch → validate → insert
 ├── tor_onionoo.py      # requests.Session 封裝 Onionoo API
 ├── ooni.py             # OONI CSV 資料匯入
-├── pgdb.py             # psycopg3 context manager（PGConn）
+├── pgdb.py             # psycopg3 context manager（PGConn）與讀環境變數的 getenv
 ├── structs.py          # Pydantic v2 models（Relay, Details）
 ├── routers/vega.py     # 5 個 Vega-Lite 圖表端點
-└── dbtxt/              # SQL schema（relay_details, asn_count）
+├── routers/summary.py  # /api/summary，anoni.net 節點觀測頁讀的國家摘要
+├── test_structs.py     # Onionoo 回應的解析
+├── test_api.py         # 接上 PostgreSQL 測收集器與各端點
+└── dbtxt/              # SQL schema（relay_details, asn_count）與 migrations/
 ```
 
 ## 關鍵設計
@@ -72,13 +75,13 @@ backend/
 
 **Node type 計算**：`vega.py` 中依 `guard_probability / middle_probability / exit_probability` 欄位判斷節點類型（GUARD / MIDDLE / EXIT），非從 Onionoo 直接取得。
 
-**API 路由前綴**：`root_path="/api"`，所有端點實際路徑加 `/api`。Swagger UI 在 `GET /api/readme`。
+**API 路由前綴**：`root_path="/api"`，所有端點實際路徑加 `/api`。Swagger UI 在 `GET /api/readme`。FastAPI 把 `FastAPI(root_path=...)` 標成 deprecated，建議改用 `fastapi run --root-path /api`，但 2026-12-11 實測改用之後 `/api/...` 的路徑全部 404，compose 的健康檢查與正式機的網址都會失效，所以維持原本的寫法，啟動時的 DeprecationWarning 可以忽略。
 
 **健康檢查分工**：`/api/healthz` 只回應用程式版本，`/api/readyz` 每次呼叫都開一條 PostgreSQL 連線，連不上回 503。compose 裡 api 的 healthcheck 探測 `readyz`。判斷「圖表沒資料」時看 `readyz`，`healthz` 綠燈只代表 process 還活著。兩支都送 `Cache-Control: no-store`，否則 CDN 會把某一刻的健康狀態存起來，監控讀到的是過期答案。
 
 **快取兩層**：`vega.py` 的 `TTLCache` 是行程內快取，`cache_headers` 依賴項讓五個圖表端點都送 `Cache-Control: public, max-age=300`，兩者共用 `CACHE_TTL_SECONDS`。沒有這個 header 時 CDN 會套用 zone 預設值（anoni.net 是 4 小時），收集器每小時寫一次，edge 上那份會讓圖表在資料恢復後繼續顯示舊值好幾個小時。查「資料是不是真的沒更新」時先繞過 CDN 打 origin，或加一個隨機查詢參數。
 
-**Vega 端點**：共 5 個，均接受 `country`（`routers/vega.py` 的 `Country` enum，由 `countries.py` 產生，跟收集的國家相同）和 `limit` 參數（1 到 90，預設 45），回傳 Pydantic model 的 JSON 陣列。每個端點對每個國家只用上限 90 查一次，請求的 `limit` 從快取的結果裡切，換不同的 `limit` 不會繞過快取再查一次資料庫。
+**Vega 端點**：共 5 個，均接受 `country`（`countries.py` 的 `Country` enum，由同一份國家清單產生，跟收集的國家相同）和 `limit` 參數（1 到 90，預設 45），回傳 Pydantic model 的 JSON 陣列。每個端點對每個國家只用上限 90 查一次，請求的 `limit` 從快取的結果裡切，換不同的 `limit` 不會繞過快取再查一次資料庫。
 
 **端點寫成一般的 `def`**：資料庫驅動是同步的 psycopg，FastAPI 會把一般的 `def` 放到執行緒池裡執行。寫成 `async def` 的話，查詢期間整個事件迴圈停住，其他請求（包含 `healthz`）都要排隊。快取在執行緒之間共用，用 `cachetools.cached` 加鎖。
 

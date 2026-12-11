@@ -22,7 +22,7 @@ COPY --from=uvbin /uv /uvx /bin/
 RUN \
     apk update && apk upgrade && \
     apk add --no-cache ca-certificates && \
-    uv sync && \
+    uv sync --locked --no-dev && \
     rm -rf /var/cache/apk/* /var/lib/apk/* /etc/apk/cache/*
 
 # 國家清單在 countries.py，tor.py collect 一次一個依序收集，新增國家不必改這裡

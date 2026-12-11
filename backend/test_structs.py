@@ -28,13 +28,15 @@ FULL = {
 
 
 def details(*relays):
-    return Details.model_validate({
-        "version": "8.0",
-        "build_revision": "x",
-        "relays_published": "2026-10-10 02:00:00",
-        "bridges_published": "2026-10-10 02:00:00",
-        "relays": list(relays),
-    })
+    return Details.model_validate(
+        {
+            "version": "8.0",
+            "build_revision": "x",
+            "relays_published": "2026-10-10 02:00:00",
+            "bridges_published": "2026-10-10 02:00:00",
+            "relays": list(relays),
+        }
+    )
 
 
 def test_full_relay():
