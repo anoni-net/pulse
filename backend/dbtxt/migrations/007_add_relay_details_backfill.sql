@@ -1,6 +1,6 @@
 -- Migration 007: 新增 relay_details_backfill，記下事後回填進 relay_details 的列
 --
--- 2025 年有三段期間，收集程式遇到超過欄位限制的中繼就中止，後面的中繼沒有寫進去
+-- 2026-01-31 以前，收集程式遇到超過欄位限制的中繼就中止，後面的中繼沒有寫進去
 -- （原因與範圍見 README 的「資料更正紀錄」）。tools/backfill_consensus.py 用 CollecTor 的
 -- consensus 補回這些中繼，每補一列就在這張表記一筆，跟 Onionoo 原本的資料分得開。
 --

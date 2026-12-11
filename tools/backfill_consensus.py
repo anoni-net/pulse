@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""用 CollecTor 封存的 consensus 回填 2025 年三段漏收的中繼。
+"""用 CollecTor 封存的 consensus 回填 2025 年漏收的中繼。
 
-2026-01 以前的收集程式逐筆寫入、自動提交，Onionoo 回傳的中繼只要有一筆超過欄位限制
-（platform 40 字元、consensus_weight 32767），後面的中繼就全部沒有寫進去。受影響的是
-下面 PERIODS 的三段期間，原因與回填的範圍見 README 的「資料更正紀錄」。
+2026-04 以前的收集程式逐筆寫入、自動提交，Onionoo 回傳的中繼只要有一筆超過欄位限制
+（platform 40 字元、consensus_weight 32767），同一個國家同一小時後面的中繼就全部沒有
+寫進去。原因與回填的範圍見 README 的「資料更正紀錄」。
 
-只補每天最後一份快照（/api/summary 與季報只讀這一份）裡缺的中繼。運作狀態、旗標、
+哪些日子要回填由資料判斷：逐天比對 SCAN_COUNTRIES 每天最後一份快照與同一小時的
+consensus，排除國家判斷不同的中繼之後，仍缺 BUG_MIN_MISSING 個以上、而且占 consensus
+BUG_MIN_SHARE 以上的日子，就是漏收的日子。國家判斷不同的中繼只用漏收以外的日子認定，
+兩者反覆計算到穩定為止。
+
+只補漏收日子最後一份快照（/api/summary 與季報只讀這一份）裡缺的中繼。運作狀態、旗標、
 權重、版本、nickname 與三種路徑機率取自同一小時的 consensus，AS、頻寬、platform、
 contact、first_seen 借用同一個中繼日期最接近的 Pulse 紀錄，借不到的留 NULL。
 consensus_weight_fraction 一律留 NULL，2026-10-10 以前的快照都沒有這個值，只填補進去的
@@ -36,16 +41,17 @@ import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
-PERIODS = {
-    "tw": ("2025-10-30", "2026-01-13"),
-    "hk": ("2025-10-24", "2025-12-21"),
-    "jp": ("2025-06-17", "2025-08-09"),
-}
 ARCHIVE = (
     "https://collector.torproject.org/archive/relay-descriptors/consensuses/consensuses-{}.tar.xz"
 )
 MEMBER_RE = re.compile(r"(\d{4}-\d{2}-\d{2})-(\d{2})-00-00-consensus$")
+SCAN_COUNTRIES = ["tw", "hk", "jp", "kr"]
+SCAN_UNTIL = "2026-04-17"  # 2026-04-18 起欄位放寬，之後不會再只存到一部分
 FALLBACK_HOURS = 3  # 快照那一小時的 consensus 缺檔時，往前找最多幾個小時
+# Pulse 沒記過的中繼，在漏收以外的日子缺了這麼多天，就視為國家判斷不同
+EXCLUDE_DAYS = 3
+BUG_MIN_MISSING = 3  # 漏收的日子：排除之後至少缺這麼多個中繼
+BUG_MIN_SHARE = 0.2  # 而且至少占這一國 consensus 的這個比例
 OUT = Path("backfill")
 COLUMNS = [
     "created_at",
@@ -295,8 +301,8 @@ def lit(v):
 
 def cmd_verify(args, geo, inputs):
     """重算 Pulse 已經存下來的中繼，逐欄比對。"""
-    snaps, stored, history, names, _ = inputs
-    targets = {(cc, snap) for (cc, snap) in stored if cc in PERIODS}
+    _, stored, _, _, _ = inputs
+    targets = {(cc, snap) for (cc, snap) in stored if cc in SCAN_COUNTRIES}
     found = read_consensuses({s for _, s in targets}, args.cache)
     stats = defaultdict(Counter)
     for cc, snap in sorted(targets):
@@ -345,44 +351,106 @@ def cmd_verify(args, geo, inputs):
 
 def cmd_plan(args, geo, inputs):
     snaps, stored, history, names, countries = inputs
-    plan = []  # (cc, day, snap, have_snapshot)
-    for cc, (a, b) in PERIODS.items():
-        for day in days(a, b):
+    first_day = {}
+    for cc, day in snaps:
+        if cc in SCAN_COUNTRIES:
+            first_day[cc] = min(first_day.get(cc, day), day)
+    scan = []  # (cc, day, snap, have_snapshot)
+    for cc in SCAN_COUNTRIES:
+        for day in days(first_day[cc], SCAN_UNTIL):
             snap, have = snapshot_time(snaps, cc, day)
             if snap:
-                plan.append((cc, day, snap, have))
+                scan.append((cc, day, snap, have))
     found = read_consensuses(
-        {snap - dt.timedelta(hours=k) for _, _, snap, _ in plan for k in range(FALLBACK_HOURS + 1)},
+        {snap - dt.timedelta(hours=k) for _, _, snap, _ in scan for k in range(FALLBACK_HOURS + 1)},
         args.cache,
     )
-    rows, summary, skipped = [], [], []
-    for cc, day, snap, have in plan:
+    results, skipped = [], []
+    for cc, day, snap, have in scan:
         cons = pick_consensus(found, snap)
         if not cons:
             skipped.append((cc, day))
             continue
         valid_after, weights, relays = cons
         running = [r for r in relays if "Running" in r["flags"]]
-        probs = probabilities(weights, running)
-        have_fps = set(stored.get((cc, snap), {}))
+        snap_rows = stored.get((cc, snap), {})
         in_cc = [r for r in running if lookup(geo, r["ip"]) == cc]
-        added = 0
-        for r in in_cc:
-            if r["fingerprint"] in have_fps or countries.get(r["fingerprint"], {cc}) - {cc}:
-                continue
-            row, borrowed = build_row(cc, snap, r, probs[r["fingerprint"]], history, names[cc])
-            rows.append((row, valid_after, borrowed))
-            added += 1
+        missing = [
+            r
+            for r in in_cc
+            if r["fingerprint"] not in snap_rows
+            and not countries.get(r["fingerprint"], {cc}) - {cc}
+        ]
+        results.append(
+            {
+                "cc": cc,
+                "day": day,
+                "snap": snap,
+                "have": have,
+                "valid_after": valid_after,
+                "probs": probabilities(weights, running),
+                "stored_running": sum(1 for x in snap_rows.values() if x["running"] == "t"),
+                "n_cc": len(in_cc),
+                "missing": missing,
+            }
+        )
+
+    def exclusions(bug_days):
+        cnt = defaultdict(Counter)
+        for x in results:
+            if x["have"] and (x["cc"], x["day"]) not in bug_days:
+                cnt[x["cc"]].update(r["fingerprint"] for r in x["missing"])
+        return defaultdict(
+            set,
+            {
+                cc: {
+                    fp
+                    for fp, n in c.items()
+                    if n >= EXCLUDE_DAYS and cc not in countries.get(fp, set())
+                }
+                for cc, c in cnt.items()
+            },
+        )
+
+    # 第一輪不排除任何中繼，先找出明顯漏收的日子，排除的認定才不會被漏收的日子帶偏
+    bug_days = {
+        (x["cc"], x["day"])
+        for x in results
+        if len(x["missing"]) >= BUG_MIN_MISSING and len(x["missing"]) >= BUG_MIN_SHARE * x["n_cc"]
+    }
+    for _ in range(10):
+        exclude = exclusions(bug_days)
+        nxt = set()
+        for x in results:
+            keep = [r for r in x["missing"] if r["fingerprint"] not in exclude[x["cc"]]]
+            x["keep"] = keep
+            if len(keep) >= BUG_MIN_MISSING and len(keep) >= BUG_MIN_SHARE * x["n_cc"]:
+                nxt.add((x["cc"], x["day"]))
+        if nxt == bug_days:
+            break
+        bug_days = nxt
+    rows, summary = [], []
+    for x in results:
+        bug = (x["cc"], x["day"]) in bug_days
+        if bug:
+            for r in x["keep"]:
+                row, borrowed = build_row(
+                    x["cc"], x["snap"], r, x["probs"][r["fingerprint"]], history, names[x["cc"]]
+                )
+                rows.append((row, x["valid_after"], borrowed))
         summary.append(
             [
-                cc,
-                day,
-                snap.isoformat(sep=" "),
-                "t" if have else "f",
-                valid_after.isoformat(sep=" "),
-                len(have_fps),
-                len(in_cc),
-                added,
+                x["cc"],
+                x["day"],
+                x["snap"].isoformat(sep=" "),
+                "t" if x["have"] else "f",
+                "t" if bug else "f",
+                x["valid_after"].isoformat(sep=" "),
+                x["stored_running"],
+                x["n_cc"],
+                len(x["missing"]),
+                len(x["keep"]),
+                len(x["keep"]) if bug else 0,
             ]
         )
     OUT.mkdir(exist_ok=True)
@@ -411,15 +479,30 @@ def cmd_plan(args, geo, inputs):
                 "day",
                 "snapshot",
                 "had_snapshot",
+                "backfilled",
                 "consensus_valid_after",
-                "stored",
+                "stored_running",
                 "consensus_in_country",
+                "missing",
+                "missing_after_exclusion",
                 "added",
             ]
         )
         w.writerows(summary)
-    per = Counter(s[0] for s in summary for _ in range(s[7]))
-    print(f"回填 {len(rows)} 列：{dict(per)}，略過沒有 consensus 的 {len(skipped)} 天：{skipped}")
+    per = Counter(r[0]["country"] for r in rows)
+    print(f"回填 {len(rows)} 列：{dict(per)}，略過沒有 consensus 的 {len(skipped)} 天")
+    for cc in SCAN_COUNTRIES:
+        ds = sorted(d for c, d in bug_days if c == cc)
+        runs = []
+        for d in ds:
+            prev = (dt.date.fromisoformat(d) - dt.timedelta(days=1)).isoformat()
+            if runs and runs[-1][1] == prev:
+                runs[-1][1] = d
+            else:
+                runs.append([d, d])
+        text = ", ".join(a if a == b else f"{a} 到 {b}" for a, b in runs) or "無"
+        print(f"  {cc} 漏收的日子：{text}")
+    print(f"排除的中繼（正常的日子也不在快照裡）：{ {c: len(v) for c, v in exclude.items()} }")
     print(f"借不到 Pulse 紀錄的列：{sum(1 for _, _, b in rows if b is None)}")
     print(f"寫到 {OUT / 'backfill.sql'} 與 {OUT / 'plan_summary.csv'}")
 
