@@ -96,8 +96,10 @@ async def healthz(response: Response):
     return {"status": "ok", "version": app.version}
 
 
+# readyz 與 freshness 用同步的 psycopg 查資料庫，寫成一般的 def，FastAPI 會放到執行緒池裡執行。
+# 寫成 async def 的話查詢期間整個事件迴圈停住，其他請求（包含 healthz）都要排隊
 @app.get("/readyz")
-async def readyz(response: Response):
+def readyz(response: Response):
     """
     Readiness probe. Connects to PostgreSQL on every call.
 
@@ -127,7 +129,7 @@ FRESHNESS_SQL = """
 
 
 @app.get("/freshness")
-async def freshness(response: Response, hours: int = Query(4, ge=1, le=168)):
+def freshness(response: Response, hours: int = Query(4, ge=1, le=168)):
     """
     Age of the latest snapshot for each collected country.
 

@@ -13,8 +13,10 @@ from countries import COUNTRIES
 from pgdb import PGConn
 from tor_onionoo import TorOnionoo
 
+# 用 INFO。DEBUG 會帶出 urllib3 的連線紀錄，以前又逐筆記錄中繼，一輪收集有上萬行，
+# compose 保留的 30 MB 日誌只夠三、四個小時，半夜的錯誤到早上就被覆蓋了
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format="[%(asctime)s] {%(filename)s:%(lineno)d} %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(stream=sys.stdout),
@@ -37,15 +39,14 @@ def fetch_and_save(country: str, save: bool = True) -> bool:
         logger.error("Failed to fetch Onionoo data for %s: %s", country, e)
         return False
 
-    bandwidth = 0
-    for relay in resp_details.relays:
-        bandwidth += relay.observed_bandwidth or 0
-        logger.info(relay)
-
+    bandwidth = sum(relay.observed_bandwidth or 0 for relay in resp_details.relays)
     logger.info(
-        f"bandwidth: {bandwidth / 1000 / 1000:.4f} MB/s ({bandwidth / 1000 / 1000 * 8:.4f} Mb/s)"
+        "%s: %d relays, %.4f MB/s, published %s",
+        country,
+        len(resp_details.relays),
+        bandwidth / 1000 / 1000,
+        resp_details.relays_published,
     )
-    logger.info(f"relays: {len(resp_details.relays)}")
 
     if save:
         sql = """INSERT INTO relay_details (
@@ -103,13 +104,12 @@ def fetch_and_save(country: str, save: bool = True) -> bool:
                        )
                 ON CONFLICT (created_at, fingerprint) DO NOTHING
             """
-        logger.info("Going into connecting DB")
+        rows = [
+            {**relay.model_dump(), "created_at": resp_details.relays_published}
+            for relay in resp_details.relays
+        ]
         with PGConn() as pg:
-            for relay in resp_details.relays:
-                relay_dict = relay.model_dump()
-                relay_dict["created_at"] = resp_details.relays_published
-                logger.info(relay_dict)
-                pg.cur.execute(sql, relay_dict)
+            pg.cur.executemany(sql, rows)
     return True
 
 

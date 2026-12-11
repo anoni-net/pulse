@@ -20,6 +20,10 @@ uv run fastapi dev api.py
 uv run python tor.py collect                 # countries.py 的全部國家，依序一次一個
 uv run python tor.py details --country=jp   # 只收一個國家
 
+# 測試
+uv run python test_structs.py
+PG_CONN=postgresql://... uv run python test_api.py   # 需要一個空的 PostgreSQL，CI 用服務容器
+
 # 載入 OONI ASN 資料
 uv run python ooni.py asn --path=<csv_file> --save=True
 
@@ -74,7 +78,9 @@ backend/
 
 **快取兩層**：`vega.py` 的 `TTLCache` 是行程內快取，`cache_headers` 依賴項讓五個圖表端點都送 `Cache-Control: public, max-age=300`，兩者共用 `CACHE_TTL_SECONDS`。沒有這個 header 時 CDN 會套用 zone 預設值（anoni.net 是 4 小時），收集器每小時寫一次，edge 上那份會讓圖表在資料恢復後繼續顯示舊值好幾個小時。查「資料是不是真的沒更新」時先繞過 CDN 打 origin，或加一個隨機查詢參數。
 
-**Vega 端點**：共 5 個，均接受 `country`（`routers/vega.py` 的 `Country` enum，由 `countries.py` 產生，跟收集的國家相同）和 `limit=45` 參數，回傳 Pydantic model 的 JSON 陣列。
+**Vega 端點**：共 5 個，均接受 `country`（`routers/vega.py` 的 `Country` enum，由 `countries.py` 產生，跟收集的國家相同）和 `limit` 參數（1 到 90，預設 45），回傳 Pydantic model 的 JSON 陣列。每個端點對每個國家只用上限 90 查一次，請求的 `limit` 從快取的結果裡切，換不同的 `limit` 不會繞過快取再查一次資料庫。
+
+**端點寫成一般的 `def`**：資料庫驅動是同步的 psycopg，FastAPI 會把一般的 `def` 放到執行緒池裡執行。寫成 `async def` 的話，查詢期間整個事件迴圈停住，其他請求（包含 `healthz`）都要排隊。快取在執行緒之間共用，用 `cachetools.cached` 加鎖。
 
 **uv 來源**：兩個 Dockerfile 都用 `COPY --from=ghcr.io/astral-sh/uv:<版本> /uv /uvx /bin/` 取得 uv，build 期間不連 astral.sh。改回 `curl | sh` 會讓網路失敗變成難查的 `exit code 127`，因為 pipeline 的 exit code 取自 `sh`，curl 的失敗被吞掉，一路走到 `uv sync` 才報錯。升級 uv 就是改那個版本號。
 

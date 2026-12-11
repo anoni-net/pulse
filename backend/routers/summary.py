@@ -13,8 +13,9 @@ second, which matters because the site rebuilds the page hourly.
 """
 
 from datetime import date, datetime
+from threading import Lock
 
-from cachetools import TTLCache
+from cachetools import TTLCache, cached
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
@@ -24,6 +25,8 @@ from routers.vega import Country
 CACHE_TTL_SECONDS = 300
 
 _cache: TTLCache = TTLCache(maxsize=64, ttl=CACHE_TTL_SECONDS)
+# 端點是一般的 def，在執行緒池裡執行，快取要加鎖
+_lock = Lock()
 
 
 def cache_headers(response: Response) -> None:
@@ -184,6 +187,7 @@ LATEST_FLAG_SQL = """
 """
 
 
+@cached(_cache, lock=_lock)
 def build_summary(country: str, days: int) -> Summary:
     params = {"country": country, "days": days}
     with PGConn() as pg_conn:
@@ -222,7 +226,7 @@ def build_summary(country: str, days: int) -> Summary:
 
 
 @router.get("")
-async def summary(country: Country, days: int = Query(60, ge=7, le=365)) -> Summary:
+def summary(country: Country, days: int = Query(60, ge=7, le=365)) -> Summary:
     """
     Everything the anoni.net Pulse page draws for one country.
 
@@ -234,7 +238,4 @@ async def summary(country: Country, days: int = Query(60, ge=7, le=365)) -> Summ
         Daily totals from the last snapshot of each day, the daily spread of
         release series, and the ASNs, versions and flags of the latest snapshot.
     """
-    key = (country.value, days)
-    if key not in _cache:
-        _cache[key] = build_summary(country.value, days)
-    return _cache[key]
+    return build_summary(country.value, days)
