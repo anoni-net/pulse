@@ -19,7 +19,7 @@ import psycopg
 from fastapi import FastAPI, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from countries import COUNTRIES
+from countries import COUNTRIES, DAILY_COUNTRIES
 from routers import summary, vega
 
 logger = logging.getLogger(__name__)
@@ -136,8 +136,9 @@ def freshness(response: Response, hours: int = Query(4, ge=1, le=168)):
     The collector writes Onionoo's publish time, which already trails the
     wall clock by an hour or two, so the default threshold is four hours. A
     country is stale when its latest snapshot is older than that, or when it
-    has none in the last eight days. Answers 200 either way; read `stale` to
-    decide whether to alert. 503 only when the database is unreachable.
+    has none in the last eight days. Countries collected once a day
+    (DAILY_COUNTRIES) get 24 more hours. Answers 200 either way; read `stale`
+    to decide whether to alert. 503 only when the database is unreachable.
 
     Unlike readyz this catches the collector silently stopping while the API
     and the database stay healthy, which is how 2026-07-08 to 08-23 was lost.
@@ -155,11 +156,13 @@ def freshness(response: Response, hours: int = Query(4, ge=1, le=168)):
     for code in COUNTRIES:
         latest = rows.get(code)
         age = (now - latest).total_seconds() / 3600 if latest else None
+        threshold = hours + 24 if code in DAILY_COUNTRIES else hours
         countries.append({
             "country": code,
             "latest": latest,
             "age_hours": None if age is None else round(age, 1),
-            "stale": age is None or age > hours,
+            "interval": "daily" if code in DAILY_COUNTRIES else "hourly",
+            "stale": age is None or age > threshold,
         })
     stale = [c["country"] for c in countries if c["stale"]]
     return {

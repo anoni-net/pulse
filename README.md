@@ -28,7 +28,7 @@ pulse/
 
 ## ✨ 功能特點
 
-- **定期資料收集**: 每小時依序收集十五個國家（TW、HK、MO、JP、KR、SG、VN、IN、ID、MY、PH、TH、DE、NL、US）的 Tor 中繼資料，清單在 `backend/countries.py`
+- **定期資料收集**: 依序收集十五個國家（TW、HK、MO、JP、KR、SG、VN、IN、ID、MY、PH、TH、DE、NL、US）的 Tor 中繼資料，清單在 `backend/countries.py`。亞洲的十二個地區每小時收一份，當作參照的德國、荷蘭、美國每天收一份
 - **完整資料儲存**: PostgreSQL 資料庫儲存中繼節點詳細資訊與歷史紀錄
 - **RESTful API**: FastAPI 提供高效能 REST API
 - **視覺化支援**: Vega-Lite 格式圖表資料端點
@@ -113,15 +113,15 @@ docker-compose down
 - **SQL 檔案**: 自動執行 `dbtxt/*.sql`
 
 ### backend
-- **基礎映像**: `python:3.14.8-alpine3.24`
+- **基礎映像**: `python:3.15.0-alpine3.24`
 - **功能**: 定期收集 Tor 中繼資料
 - **排程**:
   - `@reboot`: 容器啟動時立即執行一次
   - `5 * * * *`: 每小時第 5 分鐘執行
-- **監控國家**: TW、HK、MO、JP、KR、SG、VN、IN、ID、MY、PH、TH、DE、NL、US（`backend/countries.py`），`tor.py collect` 一次一個依序收集
+- **監控國家**: TW、HK、MO、JP、KR、SG、VN、IN、ID、MY、PH、TH、DE、NL、US（`backend/countries.py`），`tor.py collect` 一次一個依序收集。DE、NL、US 每天只收一份，在 UTC 3 點以後、當天還沒有快照時才收
 
 ### api
-- **基礎映像**: `python:3.14.8-alpine3.24`
+- **基礎映像**: `python:3.15.0-alpine3.24`
 - **功能**: 提供 REST API 與圖表資料端點
 - **端點路徑**: `/api/*` (配置 `root_path="/api"`)
 - **文件**: `/api/readme` (Swagger UI)
@@ -317,7 +317,7 @@ docker compose up -d
 
 ### 收集中斷的提醒
 
-readyz 只確認資料庫連得上，收集器停掉時 API 照樣健康，2026-07-08 到 08-23 的 47 天就是這樣漏掉的。`tools/freshness_warn.py` 每小時讀一次 `/api/freshness`，任何國家的最新快照超過 4 小時、或 API 沒有回應時推播到 ntfy，恢復時再推一次。狀態沒有變化就不推，不會每小時重複。
+readyz 只確認資料庫連得上，收集器停掉時 API 照樣健康，2026-07-08 到 08-23 的 47 天就是這樣漏掉的。`tools/freshness_warn.py` 每小時讀一次 `/api/freshness`，任何國家的最新快照超過 4 小時（每天收一份的國家是 28 小時）、或 API 沒有回應時推播到 ntfy，恢復時再推一次。狀態沒有變化就不推，不會每小時重複。
 
 腳本只用標準函式庫，在部署主機上用系統的 python3 執行。加進部署主機的 user crontab，錯開收集的第 5 分鐘：
 
@@ -408,7 +408,7 @@ pulse/
 
 ## ✨ Features
 
-- **Scheduled Data Collection**: Collect Tor relay data for fifteen countries (TW, HK, MO, JP, KR, SG, VN, IN, ID, MY, PH, TH, DE, NL, US) every hour, one after another; the list is in `backend/countries.py`
+- **Scheduled Data Collection**: Collect Tor relay data for fifteen countries (TW, HK, MO, JP, KR, SG, VN, IN, ID, MY, PH, TH, DE, NL, US), one after another; the list is in `backend/countries.py`. The twelve Asian regions are collected every hour, and Germany, the Netherlands and the United States, kept as a reference, once a day
 - **Complete Data Storage**: PostgreSQL database stores relay node details and historical records
 - **RESTful API**: High-performance REST API provided by FastAPI
 - **Visualization Support**: Vega-Lite format chart data endpoints
@@ -493,15 +493,15 @@ docker-compose down
 - **SQL Files**: Automatically executes `dbtxt/*.sql`
 
 ### backend
-- **Base Image**: `python:3.14.8-alpine3.24`
+- **Base Image**: `python:3.15.0-alpine3.24`
 - **Function**: Periodically collect Tor relay data
 - **Schedule**:
   - `@reboot`: Execute once immediately on container startup
   - `5 * * * *`: Execute at minute 5 of every hour
-- **Monitored Countries**: TW, HK, MO, JP, KR, SG, VN, IN, ID, MY, PH, TH, DE, NL, US (`backend/countries.py`), collected one at a time by `tor.py collect`
+- **Monitored Countries**: TW, HK, MO, JP, KR, SG, VN, IN, ID, MY, PH, TH, DE, NL, US (`backend/countries.py`), collected one at a time by `tor.py collect`. DE, NL and US get one snapshot a day, taken after 03:00 UTC once the day has none yet
 
 ### api
-- **Base Image**: `python:3.14.8-alpine3.24`
+- **Base Image**: `python:3.15.0-alpine3.24`
 - **Function**: Provide REST API and chart data endpoints
 - **Endpoint Path**: `/api/*` (configured with `root_path="/api"`)
 - **Documentation**: `/api/readme` (Swagger UI)

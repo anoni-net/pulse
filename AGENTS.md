@@ -44,7 +44,7 @@ docker-compose logs -f
 |------|------|
 | **db** | PostgreSQL 18，`./data` 掛到 `/var/lib/postgresql` |
 | **db-init** | 一次性執行 `dbtxt/*.sql` 建 schema |
-| **backend** | Alpine crond，每小時第 5 分鐘依序收集十五個國家的資料 |
+| **backend** | Alpine crond，每小時第 5 分鐘依序收集十五個國家的資料，DE、NL、US 每天只收一份 |
 | **api** | FastAPI，port 8000 |
 
 資料流：`Onionoo API → tor.py → relay_details 表 → vega.py 端點 → Vega-Lite 前端`
@@ -84,9 +84,9 @@ backend/
 
 **uv 來源**：兩個 Dockerfile 都用 `COPY --from=ghcr.io/astral-sh/uv:<版本> /uv /uvx /bin/` 取得 uv，build 期間不連 astral.sh。改回 `curl | sh` 會讓網路失敗變成難查的 `exit code 127`，因為 pipeline 的 exit code 取自 `sh`，curl 的失敗被吞掉，一路走到 `uv sync` 才報錯。升級 uv 就是改那個版本號。
 
-**Cron 設定**：Dockerfile 建置時寫入 `/etc/crontabs/root`，`5 * * * *` 執行一次 `tor.py collect`，依序收集 `countries.py` 的每個國家，容器重啟時 `@reboot` 也觸發一次。一個國家失敗不影響其他國家。新增國家只改 `countries.py`，舊的快照沒有那個國家，頁面從加入那天開始畫。
+**Cron 設定**：Dockerfile 建置時寫入 `/etc/crontabs/root`，`5 * * * *` 執行一次 `tor.py collect`，依序收集 `countries.py` 的每個國家，容器重啟時 `@reboot` 也觸發一次。一個國家失敗不影響其他國家。`countries.py` 的 `DAILY_COUNTRIES`（德國、荷蘭、美國）每天只收一份，在 UTC 3 點以後、當天還沒有快照時才收，收失敗的話下一個小時再試。這三國占每份快照約 95% 的中繼，每小時收的話一年多出約 6,000 萬列，`/api/summary` 卻只讀每天最後一份，2026-12-11 起改成每天一份。新增國家只改 `countries.py`，舊的快照沒有那個國家，頁面從加入那天開始畫。
 
-**收集中斷的提醒**：`/api/freshness` 回傳每個國家最新快照的時間，超過門檻（預設 4 小時）的列在 `stale`。readyz 只看得到資料庫，收集器靜靜停掉時 API 與資料庫照樣健康，2026-07-08 到 08-23 就這樣少了 47 天。部署主機每小時用 `tools/freshness_warn.py` 讀它，狀態改變時推播到 ntfy，用法寫在腳本開頭。
+**收集中斷的提醒**：`/api/freshness` 回傳每個國家最新快照的時間，超過門檻（預設 4 小時，每天收一份的國家再加 24 小時）的列在 `stale`。readyz 只看得到資料庫，收集器靜靜停掉時 API 與資料庫照樣健康，2026-07-08 到 08-23 就這樣少了 47 天。部署主機每小時用 `tools/freshness_warn.py` 讀它，狀態改變時推播到 ntfy，用法寫在腳本開頭。
 
 ## 環境設定
 

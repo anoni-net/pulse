@@ -6,10 +6,11 @@ https://metrics.torproject.org/onionoo.html
 
 import logging
 import sys
+from datetime import datetime, timezone
 
 import click
 
-from countries import COUNTRIES
+from countries import COUNTRIES, DAILY_AFTER_HOUR_UTC, DAILY_COUNTRIES
 from pgdb import PGConn
 from tor_onionoo import TorOnionoo
 
@@ -122,16 +123,40 @@ def details(country="tw", save=True):
         raise SystemExit(1)
 
 
+def is_due(country: str, now: datetime) -> bool:
+    """這一輪要不要收這個國家。
+
+    每小時收的國家一律要收。每天收一份的國家（DAILY_COUNTRIES）在 UTC
+    DAILY_AFTER_HOUR_UTC 點以後、當天還沒有快照時才收，收失敗的話下一個小時會再試。
+    now 是不帶時區的 UTC，跟 created_at 一樣。
+    """
+    if country not in DAILY_COUNTRIES:
+        return True
+    if now.hour < DAILY_AFTER_HOUR_UTC:
+        return False
+    with PGConn() as pg:
+        row = pg.cur.execute(
+            "SELECT 1 FROM relay_details WHERE country = %s AND date(created_at) = %s LIMIT 1",
+            (country, now.date()),
+        ).fetchone()
+    return row is None
+
+
 @cli.command("collect", short_help="Collect every country in countries.py")
 @click.option("--save", default=True, help="save to the database")
 def collect(save=True):
     """依序收集 countries.py 的所有國家。
 
     一次一個，不同時打 Onionoo。某個國家失敗不影響其他國家，全部跑完才以 1 結束。
+    DAILY_COUNTRIES 每天只收一份，見 is_due。--save=False 時每個國家都收，不寫資料庫。
     """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     failed = []
     for country in COUNTRIES:
         try:
+            if save and not is_due(country, now):
+                logger.info("%s: already collected today, skipped", country)
+                continue
             ok = fetch_and_save(country, save)
         except Exception:
             logger.exception("Failed to save %s", country)
