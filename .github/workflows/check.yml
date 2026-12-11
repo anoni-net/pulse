@@ -31,6 +31,37 @@ jobs:
       - name: Structs
         run: uv run python test_structs.py
 
+  # 接上 PostgreSQL，測收集器的寫入與各端點的查詢（test_api.py）
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:19.0-alpine3.24
+        env:
+          POSTGRES_DB: pulse
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pulse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: ./backend
+    env:
+      PG_CONN: postgresql://postgres:postgres@localhost:5432/pulse
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Sync packages
+        run: uv sync --locked
+      - name: API and collector against PostgreSQL
+        run: uv run python test_api.py
+
   docker:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

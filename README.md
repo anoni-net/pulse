@@ -291,7 +291,7 @@ docker-compose logs -f db
 - `docker-compose.yml` 的 PostgreSQL 映像
 - GitHub Actions 的版本
 
-每個 PR 都會執行 `check` workflow：`uv sync --locked`、ruff 與模組匯入，再 build 兩個映像，不接資料庫啟動 API，`/api/healthz` 回得出版本才算通過。
+每個 PR 都會執行 `check` workflow：`uv sync --locked`、ruff 與模組匯入，接上 PostgreSQL 服務容器執行 `test_api.py`（收集器的寫入與各端點的查詢），再 build 兩個映像，不接資料庫啟動 API，`/api/healthz` 回得出版本才算通過。
 
 手動升級 Python 套件：
 
@@ -671,7 +671,7 @@ Dependabot checks dependencies and base images weekly, configured in `.github/de
 - The PostgreSQL image in `docker-compose.yml`
 - GitHub Actions versions
 
-Every PR runs the `check` workflow: `uv sync --locked`, ruff and a module import, then a build of both images and an API start without a database. It passes only if `/api/healthz` returns a version.
+Every PR runs the `check` workflow: `uv sync --locked`, ruff and a module import, `test_api.py` against a PostgreSQL service container (collector writes and every endpoint's queries), then a build of both images and an API start without a database. It passes only if `/api/healthz` returns a version.
 
 To upgrade the Python packages by hand:
 
