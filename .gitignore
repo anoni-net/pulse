@@ -15,3 +15,6 @@ data-*/
 backend/setting.py
 backend/*.csv
 *.bak-*
+
+# tools/backfill_consensus.py 的輸入與產生的 SQL，含中繼的 fingerprint 與 contact
+backfill/

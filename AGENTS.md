@@ -110,7 +110,7 @@ Backend 內部讀取 `PG_CONN` 連線字串（由 docker-compose 組合）。`CO
       < backend/dbtxt/migrations/005_nullable_bandwidth_and_drop_serial_defaults.sql
     ```
 
-正式機目前套用到 005（2026-10-10）。004 在這之前一直沒有套用，2026-10-10 跟 005 一起補上，`dbtxt/*.sql` 也在同一天改成跟正式機的實際結構一致：時間欄位不帶時區，帶時區的話 `date(created_at)` 建不起索引，全新安裝會在 db-init 失敗。001 用了 `CONCURRENTLY`，不能包在交易裡執行。006 新增 `consensus_weight_fraction`，部署寫入這個欄位的 backend 之前要先套用，否則每一次收集都會失敗。
+正式機目前套用到 005（2026-10-10）。004 在這之前一直沒有套用，2026-10-10 跟 005 一起補上，`dbtxt/*.sql` 也在同一天改成跟正式機的實際結構一致：時間欄位不帶時區，帶時區的話 `date(created_at)` 建不起索引，全新安裝會在 db-init 失敗。001 用了 `CONCURRENTLY`，不能包在交易裡執行。006 新增 `consensus_weight_fraction`，部署寫入這個欄位的 backend 之前要先套用，否則每一次收集都會失敗。007 新增 `relay_details_backfill`，記下 `tools/backfill_consensus.py` 事後補進 `relay_details` 的列，執行回填之前套用，backend 不讀寫這張表。
 
 正式機另外有一張 `test` 表，不在 `dbtxt/` 裡，跟 Pulse 的程式無關。
 
