@@ -73,10 +73,14 @@ jobs:
         run: docker build -f backend/Dockerfile -t pulse-backend:ci backend
       - name: Build api image
         run: docker build -f backend/Dockerfile.api -t pulse-api:ci backend
-      # 不接資料庫啟動 API，healthz 回得出版本才算過
+      # 不接資料庫、也不給網路啟動 API，healthz 回得出版本才算過。
+      # 啟動時如果還要下載套件（例如 uv run 補裝 dev 相依），沒有網路就起不來
       - name: Smoke test api
         run: |
-          docker run -d --name api -p 127.0.0.1:8000:8000 pulse-api:ci
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/healthz && exit 0; sleep 1; done
+          docker run -d --name api --network none pulse-api:ci
+          for i in $(seq 1 30); do
+            docker exec api wget -qO- http://127.0.0.1:8000/api/healthz && exit 0
+            sleep 1
+          done
           docker logs api
           exit 1
