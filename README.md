@@ -2,7 +2,7 @@
 
 > 每小時收集臺灣與鄰近地區的 Tor 中繼節點資料，提供觀測頁與公開的 API
 
-Pulse 是 anoni.net 社群 [Tor 中繼節點觀測](https://anoni.net/projects/pulse/)背後的資料收集程式，定期收集並儲存 Tor 中繼節點資料，透過 FastAPI 提供 REST API 與 Vega-Lite 圖表端點。公開的 API 在 <https://anoni.net/api/readme>，觀測頁就是用它的 `/api/summary` 畫圖。Pulse 是程式與 repo 的代號，對讀者的名稱是 Tor 中繼節點觀測。
+Pulse 是 anoni.net 社群 [Tor 中繼節點觀測](https://anoni.net/projects/pulse/)背後的資料收集程式，定期收集並儲存 Tor 中繼節點資料，透過 FastAPI 提供 REST API。公開的 API 在 <https://anoni.net/api/readme>，觀測頁就是用它的 `/api/summary` 畫圖。Pulse 是程式與 repo 的代號，對讀者的名稱是 Tor 中繼節點觀測。
 
 這個專案 2026-10 從 [`anoni-net/docs`](https://github.com/anoni-net/docs) 的 `pulse/` 目錄拆出來，commit 歷史一併帶過來，舊 commit 訊息裡的 PR 編號寫成 `anoni-net/docs#123`。
 
@@ -18,7 +18,7 @@ pulse/
 │   ├── pgdb.py       # PostgreSQL 資料庫操作
 │   ├── structs.py    # 資料結構定義
 │   ├── routers/      # API 路由
-│   │   └── vega.py   # Vega-Lite 圖表端點
+│   │   └── summary.py # 國家摘要端點
 │   └── dbtxt/        # SQL schema 定義
 │       ├── relay_details.sql
 │       └── asn_count.sql
@@ -31,7 +31,6 @@ pulse/
 - **定期資料收集**: 依序收集十五個國家（TW、HK、MO、JP、KR、SG、VN、IN、ID、MY、PH、TH、DE、NL、US）的 Tor 中繼資料，清單在 `backend/countries.py`。亞洲的十二個地區每小時收一份，當作參照的德國、荷蘭、美國每天收一份
 - **完整資料儲存**: PostgreSQL 資料庫儲存中繼節點詳細資訊與歷史紀錄
 - **RESTful API**: FastAPI 提供高效能 REST API
-- **視覺化支援**: Vega-Lite 格式圖表資料端點
 - **健康檢查**: 內建 `/api/healthz` 與 `/api/readyz` 端點（`root_path="/api"`），容器 healthcheck 探測 `/api/readyz`
 - **收集中斷提醒**: `/api/freshness` 回傳各國最新快照的時間，`tools/freshness_warn.py` 在狀態改變時推播到 ntfy
 - **CORS 支援**: 可配置跨域請求設定
@@ -138,11 +137,7 @@ docker-compose down
 - `GET /api/readyz` - 就緒檢查，連線資料庫，連不上回 503
 - `GET /api/freshness?hours=4` - 每個國家最新快照的時間與距今幾小時，超過 `hours` 的列在 `stale`。資料庫連不上回 503
 
-圖表端點送 `Cache-Control: public, max-age=300`，與 `vega.py` 行程內的 `TTLCache` 同一個 TTL。健康檢查端點送 `no-store`。
-
-### Vega-Lite 圖表資料
-
-詳見 API 文件：`http://localhost:8000/api/readme`
+`/api/summary` 送 `Cache-Control: public, max-age=300`，與 `summary.py` 行程內的 `TTLCache` 同一個 TTL。健康檢查端點送 `no-store`。
 
 ### 國家摘要
 
@@ -153,7 +148,9 @@ docker-compose down
 - `versions`：每天運作中的中繼在各個完整版本（例如 `0.4.9.14`）的數量，看新版發布後的更新速度
 - `latest`：最近一次快照的 ASN、版本與旗標分布
 
-`days` 介於 7 到 365，預設 60。每天只取最後一次快照，不是整天出現過的所有中繼，這樣查詢只會讀到期間內的資料：美國 60 天約一秒，vega 的 flags 端點每次都彙整整段歷史，美國要五十幾秒。
+`days` 介於 7 到 365，預設 60。每天只取最後一次快照，不是整天出現過的所有中繼，這樣查詢只會讀到期間內的資料，美國 60 天約一秒。完整的參數見 API 文件 `http://localhost:8000/api/readme`。
+
+早期另有五個 Vega-Lite 圖表端點（`/api/vega/tor/relays/running`、`version`、`asn`、`node_type`、`flags`），每次都掃過當天全部的快照，美國的 flags 查詢要 50 秒以上。anoni.net 的頁面都改讀 `/api/summary` 之後，2026-12-11 移除。
 
 ## 💻 本地開發
 
@@ -380,7 +377,7 @@ MIT License - 詳見專案根目錄的 LICENSE 檔案
 
 > Collects Tor relay data for Taiwan and nearby regions every hour, serving the watch page and a public API
 
-Pulse is the data collector behind the anoni.net community's [Tor Relay Watch](https://anoni.net/en/projects/pulse/). It periodically collects and stores Tor relay node data, providing REST API and Vega-Lite chart endpoints through FastAPI.
+Pulse is the data collector behind the anoni.net community's [Tor Relay Watch](https://anoni.net/en/projects/pulse/). It periodically collects and stores Tor relay node data, providing a REST API through FastAPI.
 
 The public API is at <https://anoni.net/api/readme>, and the watch page draws its charts from `/api/summary`. Pulse is the code name of the program and repository; readers know it as Tor Relay Watch.
 
@@ -398,7 +395,7 @@ pulse/
 │   ├── pgdb.py       # PostgreSQL database operations
 │   ├── structs.py    # Data structure definitions
 │   ├── routers/      # API routers
-│   │   └── vega.py   # Vega-Lite chart endpoints
+│   │   └── summary.py # Country summary endpoint
 │   └── dbtxt/        # SQL schema definitions
 │       ├── relay_details.sql
 │       └── asn_count.sql
@@ -411,7 +408,6 @@ pulse/
 - **Scheduled Data Collection**: Collect Tor relay data for fifteen countries (TW, HK, MO, JP, KR, SG, VN, IN, ID, MY, PH, TH, DE, NL, US), one after another; the list is in `backend/countries.py`. The twelve Asian regions are collected every hour, and Germany, the Netherlands and the United States, kept as a reference, once a day
 - **Complete Data Storage**: PostgreSQL database stores relay node details and historical records
 - **RESTful API**: High-performance REST API provided by FastAPI
-- **Visualization Support**: Vega-Lite format chart data endpoints
 - **Health Checks**: Built-in `/api/healthz` and `/api/readyz` endpoints; the container healthcheck probes `/api/readyz`
 - **Collection Alerts**: `/api/freshness` reports the latest snapshot of each country, and `tools/freshness_warn.py` pushes to ntfy when that changes
 - **CORS Support**: Configurable cross-origin request settings
@@ -518,11 +514,7 @@ docker-compose down
 - `GET /api/readyz` - Readiness check, opens a database connection, answers 503 when it fails
 - `GET /api/freshness?hours=4` - Latest snapshot of each country and its age in hours; countries older than `hours` are listed in `stale`. Answers 503 when the database is unreachable
 
-Chart endpoints send `Cache-Control: public, max-age=300`, the same TTL as the in-process `TTLCache` in `vega.py`. Health endpoints send `no-store`.
-
-### Vega-Lite Chart Data
-
-See API documentation: `http://localhost:8000/api/readme`
+`/api/summary` sends `Cache-Control: public, max-age=300`, the same TTL as the in-process `TTLCache` in `summary.py`. Health endpoints send `no-store`.
 
 ### Country Summary
 
@@ -533,7 +525,9 @@ See API documentation: `http://localhost:8000/api/readme`
 - `versions`: running relays per full Tor version (for example `0.4.9.14`) per day, to see how fast operators upgrade after a release
 - `latest`: the ASNs, versions and flags of the most recent snapshot
 
-`days` ranges from 7 to 365 and defaults to 60. Each day is represented by its last snapshot rather than every relay seen during the day, so the query only reads data inside the window. Sixty days for the United States takes about a second, while the vega flags endpoint aggregates the whole history on every call and takes over fifty seconds.
+`days` ranges from 7 to 365 and defaults to 60. Each day is represented by its last snapshot rather than every relay seen during the day, so the query only reads data inside the window. Sixty days for the United States takes about a second. See the API documentation at `http://localhost:8000/api/readme` for every parameter.
+
+Five earlier Vega-Lite chart endpoints (`/api/vega/tor/relays/running`, `version`, `asn`, `node_type`, `flags`) scanned every snapshot of each day, and the United States flags query took over fifty seconds. They were removed on 2026-12-11, after the anoni.net pages had all moved to `/api/summary`.
 
 ## 💻 Local Development
 
