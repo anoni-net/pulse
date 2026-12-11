@@ -357,7 +357,7 @@ PostgreSQL 換 major 版本時資料目錄不相容，不能只改映像標籤�
 | 日本 | 2025-06-16 到 2025-08-16 | 沒有找到是哪一個中繼，推測是 `platform` 或 `contact` 太長 | 1,620 |
 | 日本 | 2025-12-11 到 12-13 | 沒有找到是哪一個中繼，同一週有一批新中繼加入又在幾天內停止 | 178 |
 
-漏收的日子由資料判定：2026-12-11 用 CollecTor 封存的 consensus 比對 2025-03 到 2026-04-17 每天最後一份快照，缺的運作中中繼有 3 個以上、而且占該國 consensus 兩成以上的日子才回填，韓國沒有符合的日子。漏收期間 Pulse 只記到台灣不到兩成、日本不到六成、香港約七成的中繼。`/api/summary` 與節點觀測頁在這段期間的中繼數因此偏低，例如台灣在 2025-12 只顯示 2 個，consensus 裡同期有 11 到 12 個。
+漏收的日子由資料判定：2026-12-11 用 CollecTor 封存的 consensus 比對 2025-03 到 2026-04-17 每天最後一份快照，缺的運作中中繼有 3 個以上、而且占該國 consensus 兩成以上的日子才回填，韓國沒有符合的日子。漏收的日子裡，Pulse 記到的中繼在台灣 2025-10 以後不到兩成，日本 6 到 8 月約六成、12 月約一成，香港約七成五。`/api/summary` 與節點觀測頁在這段期間的中繼數因此偏低，例如台灣在 2025-12 只顯示 2 個，consensus 裡同期有 11 到 12 個。
 
 `tools/backfill_consensus.py` 用同一小時的 consensus 補回每天最後一份快照（`/api/summary` 只讀這一份）裡缺的運作中中繼。運作狀態、旗標、權重、版本、nickname 與三種路徑機率取自 consensus，重算 Pulse 原本存下的中繼時，這幾欄跟 Onionoo 的值有 99.7% 以上一致。AS、頻寬、`platform`、`contact`、`first_seen` 借用同一個中繼日期最接近的 Pulse 紀錄。`consensus_weight_fraction` 留空，2026-10-10 以前的快照都沒有這個值。補進去的每一列都記在 `relay_details_backfill`。
 
@@ -725,7 +725,7 @@ Before 2026-01-31 the collector wrote one row at a time and committed each one. 
 | Japan | 2025-06-16 to 2025-08-16 | The relay was not identified; most likely a long `platform` or `contact` | 1,620 |
 | Japan | 2025-12-11 to 12-13 | The relay was not identified; a batch of new relays joined that week and stopped within days | 178 |
 
-The affected days were identified from the data: on 2026-12-11 the last snapshot of each day from 2025-03 to 2026-04-17 was compared with the consensus archived by CollecTor, and a day was backfilled when at least 3 running relays were missing and they made up at least 20% of that country's relays in the consensus. No day in South Korea met this. During the affected days Pulse recorded under 20% of Taiwan's relays, under 60% of Japan's and about 70% of Hong Kong's. `/api/summary` and the relay observation page showed too few relays for those dates: Taiwan showed 2 relays in 2025-12, while the consensus had 11 to 12.
+The affected days were identified from the data: on 2026-12-11 the last snapshot of each day from 2025-03 to 2026-04-17 was compared with the consensus archived by CollecTor, and a day was backfilled when at least 3 running relays were missing and they made up at least 20% of that country's relays in the consensus. No day in South Korea met this. On the affected days Pulse recorded under 20% of Taiwan's relays from 2025-10, about 60% of Japan's in June to August and about 10% in December, and about 75% of Hong Kong's. `/api/summary` and the relay observation page showed too few relays for those dates: Taiwan showed 2 relays in 2025-12, while the consensus had 11 to 12.
 
 `tools/backfill_consensus.py` adds the running relays missing from the last snapshot of each day (the only one `/api/summary` reads), using the consensus of the same hour. Running status, flags, weight, version, nickname and the three path-selection probabilities come from the consensus; recomputing the relays Pulse did save, these match Onionoo's values in more than 99.7% of rows. AS, bandwidth, `platform`, `contact` and `first_seen` are borrowed from the same relay's Pulse record nearest in date. `consensus_weight_fraction` is left NULL, as for every snapshot before 2026-10-10. Every added row is recorded in `relay_details_backfill`.
 
