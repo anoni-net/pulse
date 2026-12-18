@@ -1,5 +1,5 @@
 -- relay_details：每小時一份 Onionoo details 的快照，一個中繼一列。
--- 跟正式機的實際結構對齊（2026-10，migrations 001 到 006 之後）。時間欄位不帶時區，
+-- 跟正式機的實際結構對齊（2026-10，migrations 001 到 006 之後；008 拿掉一個索引）。時間欄位不帶時區，
 -- Onionoo 的時間本來就是 UTC；帶時區的話 date(created_at) 不是 IMMUTABLE，建不起索引。
 
 CREATE TABLE IF NOT EXISTS relay_details (
@@ -39,8 +39,6 @@ CREATE INDEX IF NOT EXISTS idx_rd_country_running
     ON relay_details (created_at, country, running);
 CREATE INDEX IF NOT EXISTS idx_rd_country_running_2
     ON relay_details (country, running);
-CREATE INDEX IF NOT EXISTS idx_rd_created_fingerprint_running
-    ON relay_details (created_at, fingerprint, running);
 
 -- relay_details_backfill：事後回填進 relay_details 的列（migration 007），撤回的方法寫在遷移檔
 CREATE TABLE IF NOT EXISTS relay_details_backfill (
