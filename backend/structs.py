@@ -18,7 +18,8 @@ class Relay(BaseModel):
     # Onionoo 還沒處理到描述檔的中繼（多半是幾小時內剛加入的）沒有 platform 與四個頻寬欄位，
     # 有些已經是 Running。缺的時候存成 NULL，不要整批驗證失敗。
     platform: str | None = None
-    version: str
+    # Onionoo 從描述檔解析不出 tor 版本時不給這一欄，例如用 Arti 跑的中繼
+    version: str | None = None
     contact: str = ""
     country: str
     country_name: str

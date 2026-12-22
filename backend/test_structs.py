@@ -57,7 +57,19 @@ def test_relay_without_descriptor():
     assert parsed[1].running is True
 
 
+def test_relay_without_version():
+    # 2026-12-20 實測：有 platform（Arti 0.49.0）但沒有 version 的運作中中繼，
+    # 一個就讓美國 3,750 個中繼的那一批整個驗證失敗。
+    arti = {k: v for k, v in FULL.items() if k != "version"} | {"platform": "Arti 0.49.0 (artimus)"}
+    parsed = details(FULL, arti).relays
+    assert len(parsed) == 2
+    assert parsed[0].version == "0.4.9.14"
+    assert parsed[1].version is None
+    assert parsed[1].platform == "Arti 0.49.0 (artimus)"
+
+
 if __name__ == "__main__":
     test_full_relay()
     test_relay_without_descriptor()
+    test_relay_without_version()
     print("structs 測試通過")

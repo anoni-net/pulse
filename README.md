@@ -217,7 +217,7 @@ uv run python tor.py details --country=jp
 
 **唯一約束**: `(created_at, fingerprint)`
 
-時間欄位不帶時區，Onionoo 的時間是 UTC。Onionoo 還沒處理到描述檔的中繼（多半是剛加入的）沒有 `platform` 與四個頻寬欄位，存成 NULL。結構定義在 `dbtxt/relay_details.sql`，改既有資料庫的流程見 `AGENTS.md` 的「Schema 修改流程」。
+時間欄位不帶時區，Onionoo 的時間是 UTC。Onionoo 還沒處理到描述檔的中繼（多半是剛加入的）沒有 `platform` 與四個頻寬欄位，用 Arti 跑的中繼可能沒有 `version`，都存成 NULL。結構定義在 `dbtxt/relay_details.sql`，改既有資料庫的流程見 `AGENTS.md` 的「Schema 修改流程」。
 
 ### relay_details_backfill 表
 
@@ -594,7 +594,7 @@ Stores detailed information about Tor relay nodes:
 
 **Unique Constraint**: `(created_at, fingerprint)`
 
-Timestamps carry no time zone; Onionoo reports UTC. Relays whose descriptor Onionoo has not processed yet, usually ones that joined in the last few hours, have no `platform` and none of the four bandwidth fields, and those are stored as NULL. The schema is defined in `dbtxt/relay_details.sql`; see "Schema 修改流程" in `AGENTS.md` for changing an existing database.
+Timestamps carry no time zone; Onionoo reports UTC. Relays whose descriptor Onionoo has not processed yet, usually ones that joined in the last few hours, have no `platform` and none of the four bandwidth fields, and relays running Arti may have no `version`; those are stored as NULL. The schema is defined in `dbtxt/relay_details.sql`; see "Schema 修改流程" in `AGENTS.md` for changing an existing database.
 
 ### relay_details_backfill Table
 
