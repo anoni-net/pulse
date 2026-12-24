@@ -12,9 +12,10 @@ Pulse 是 anoni.net 社群 [Tor 中繼節點觀測](https://anoni.net/projects/p
 pulse/
 ├── backend/           # Python 後端程式碼
 │   ├── api.py        # FastAPI 主應用
+│   ├── countries.py  # 監控的國家清單
 │   ├── tor.py        # Tor 資料收集 CLI
 │   ├── tor_onionoo.py # Onionoo API 客戶端
-│   ├── ooni.py       # OONI API 客戶端
+│   ├── ooni.py       # 把各 ASN 的 OONI 觀測次數 CSV 匯入 asn_count
 │   ├── pgdb.py       # PostgreSQL 資料庫操作
 │   ├── structs.py    # 資料結構定義
 │   ├── routers/      # API 路由
@@ -22,6 +23,7 @@ pulse/
 │   └── dbtxt/        # SQL schema 定義
 │       ├── relay_details.sql
 │       └── asn_count.sql
+├── tools/             # 收集中斷提醒、資料回填與 PostgreSQL 升級的腳本
 ├── docker-compose.yml # Docker 編排設定
 └── .env.sample       # 環境變數範例
 ```
@@ -38,9 +40,9 @@ pulse/
 
 ## 🛠️ 技術堆疊
 
-- **語言**: Python 3.12+，容器使用 3.14
+- **語言**: Python 3.12+，容器使用 3.15
 - **Web 框架**: FastAPI
-- **資料庫**: PostgreSQL 18
+- **資料庫**: PostgreSQL 19
 - **資料庫驅動**: psycopg 3
 - **排程器**: Alpine crond
 - **容器化**: Docker + Docker Compose
@@ -100,13 +102,13 @@ docker-compose down
 ## 📡 Docker 服務說明
 
 ### db (PostgreSQL)
-- **映像**: `postgres:18.6-alpine3.24`
+- **映像**: `postgres:19.0-alpine3.24`
 - **功能**: PostgreSQL 資料庫服務
 - **健康檢查**: 使用 `pg_isready` 確認資料庫可用性
-- **資料持久化**: `./data` 掛到 `/var/lib/postgresql`，資料在 `data/18/docker`
+- **資料持久化**: `./data` 掛到 `/var/lib/postgresql`，資料在 `data/19/docker`
 
 ### db-init
-- **映像**: `postgres:18.6-alpine3.24`
+- **映像**: `postgres:19.0-alpine3.24`
 - **功能**: 初始化資料庫 schema
 - **執行時機**: 僅在 db 服務健康後執行一次
 - **SQL 檔案**: 自動執行 `dbtxt/*.sql`
@@ -319,26 +321,28 @@ readyz 只確認資料庫連得上，收集器停掉時 API 照樣健康，2026-
 腳本只用標準函式庫，在部署主機上用系統的 python3 執行。加進部署主機的 user crontab，錯開收集的第 5 分鐘：
 
 ```cron
-40 * * * * PULSE_NTFY=http://<ntfy 主機>/<topic> python3 /path/to/pulse/tools/freshness_warn.py >> /path/to/pulse-freshness.log 2>&1
+40 * * * * PULSE_API=http://<API_HOST>/api PULSE_NTFY=http://<ntfy 主機>/<topic> python3 /path/to/pulse/tools/freshness_warn.py >> /path/to/pulse-freshness.log 2>&1
 ```
 
-加 `--force` 會不管狀態推播一次，用來確認通知收得到。其他環境變數寫在腳本開頭。
+`<API_HOST>` 填 `.env` 裡 `API_HOST` 的位址與埠，省略 `PULSE_API` 時用 `http://127.0.0.1:8899/api`。加 `--force` 會不管狀態推播一次，用來確認通知收得到。其他環境變數寫在腳本開頭。
 
-PostgreSQL 換 major 版本時資料目錄不相容，不能只改映像標籤。Dependabot 開出 major 版本的 PR 時不要直接合併，照下面的步驟搬資料，2026-10 從 17 換 18 就是這樣做的。
+### PostgreSQL 換 major 版本
 
-1. 在 repo 目錄、舊版還在執行時，執行 `tools/pg-major-upgrade.sh`。它會停掉 backend 凍結寫入（api 繼續服務），用新版的 `pg_dump` 匯出到 `backup/`，在暫時的新版容器裡還原到 `data-new/`，最後比對兩邊的筆數
+PostgreSQL 換 major 版本時資料目錄不相容，不能只改映像標籤。Dependabot 開出 major 版本的 PR 時不要直接合併，照下面的步驟搬資料，2026-10 從 17 換 18、2026-12 從 18 換 19 都是這樣做的。
+
+1. 在 repo 目錄、舊版還在執行時，執行 `NEW_PG=postgres:<新版的標籤> bash tools/pg-major-upgrade.sh`，標籤跟 Dependabot 的 PR 一致。它會停掉 backend 凍結寫入（api 繼續服務），用新版的 `pg_dump` 匯出到 `backup/`，在暫時的新版容器裡還原到 `data-new/`，最後比對兩邊的筆數
 2. 筆數一致之後切換，停機只有這一段，大約十幾秒：
 
     ```bash
     docker compose down
-    sudo mv data data-pg17 && sudo mv data-new data
+    sudo mv data data-old && sudo mv data-new data
     git pull                     # 換成新版的 docker-compose.yml
     docker compose up -d --build
     ```
 
-3. 確認 `/api/readyz`、圖表端點與下一輪收集都正常之後，再刪掉 `data-pg17/` 與 `backup/` 的匯出檔
+3. 確認 `/api/readyz`、`/api/summary` 與下一輪收集都正常之後，再刪掉 `data-old/` 與 `backup/` 的匯出檔
 
-18 版起資料放在 `data/18/docker`，掛載點是整個 `/var/lib/postgresql`。之後換 19 版也可以改用 `pg_upgrade --link`，在同一個掛載點裡直接升級。
+18 版起資料放在 `data/<major 版本>/docker`，目前是 `data/19/docker`，掛載點是整個 `/var/lib/postgresql`。之後換版也可以改用 `pg_upgrade --link`，在同一個掛載點裡直接升級。
 
 ## 📋 資料更正紀錄
 
@@ -389,9 +393,10 @@ The project was split out of the `pulse/` directory of [`anoni-net/docs`](https:
 pulse/
 ├── backend/           # Python backend code
 │   ├── api.py        # FastAPI main application
+│   ├── countries.py  # List of monitored countries
 │   ├── tor.py        # Tor data collection CLI
 │   ├── tor_onionoo.py # Onionoo API client
-│   ├── ooni.py       # OONI API client
+│   ├── ooni.py       # Imports a CSV of OONI measurement counts per ASN into asn_count
 │   ├── pgdb.py       # PostgreSQL database operations
 │   ├── structs.py    # Data structure definitions
 │   ├── routers/      # API routers
@@ -399,6 +404,7 @@ pulse/
 │   └── dbtxt/        # SQL schema definitions
 │       ├── relay_details.sql
 │       └── asn_count.sql
+├── tools/             # Scripts for collection alerts, backfills and PostgreSQL upgrades
 ├── docker-compose.yml # Docker orchestration config
 └── .env.sample       # Environment variables example
 ```
@@ -415,9 +421,9 @@ pulse/
 
 ## 🛠️ Tech Stack
 
-- **Language**: Python 3.12+, with 3.14 in the containers
+- **Language**: Python 3.12+, with 3.15 in the containers
 - **Web Framework**: FastAPI
-- **Database**: PostgreSQL 18
+- **Database**: PostgreSQL 19
 - **Database Driver**: psycopg 3
 - **Scheduler**: Alpine crond
 - **Containerization**: Docker + Docker Compose
@@ -477,13 +483,13 @@ docker-compose down
 ## 📡 Docker Services
 
 ### db (PostgreSQL)
-- **Image**: `postgres:18.6-alpine3.24`
+- **Image**: `postgres:19.0-alpine3.24`
 - **Function**: PostgreSQL database service
 - **Health Check**: Uses `pg_isready` to verify database availability
 - **Data Persistence**: Mounts `./data` directory
 
 ### db-init
-- **Image**: `postgres:18.6-alpine3.24`
+- **Image**: `postgres:19.0-alpine3.24`
 - **Function**: Initialize database schema
 - **Execution**: Runs once after db service is healthy
 - **SQL Files**: Automatically executes `dbtxt/*.sql`
@@ -689,21 +695,35 @@ docker compose up -d
 
 The `data/` directory is untouched, and recreating the containers takes a dozen seconds or so. Before deploying, set `version` in `backend/api.py` to the date. After deploying, check that `/api/healthz` reports the new `version`, then that `/api/readyz` reaches the database.
 
-A PostgreSQL major version change needs a data migration, since the data directory is not compatible across major versions. Do not merge a Dependabot PR for a major version as is. Follow these steps instead, which is how the move from 17 to 18 was done in 2026-10.
+### Alerts when collection stops
 
-1. In the repository directory, with the old version still running, run `tools/pg-major-upgrade.sh`. It stops the backend to freeze writes (the API keeps serving), exports with the new version's `pg_dump` into `backup/`, restores into `data-new/` in a temporary container of the new version, and compares row counts on both sides
+readyz only checks that the database is reachable, so the API stays healthy when the collector stops. That is how 47 days, from 2026-07-08 to 08-23, went missing. `tools/freshness_warn.py` reads `/api/freshness` once an hour and pushes to ntfy when any country's latest snapshot is more than 4 hours old (28 hours for countries collected once a day) or the API does not respond, and once more on recovery. It stays quiet while the state is unchanged, so it does not repeat every hour.
+
+The script uses only the standard library and runs with the system python3 on the host. Add it to the host's user crontab, away from collection at minute 5:
+
+```cron
+40 * * * * PULSE_API=http://<API_HOST>/api PULSE_NTFY=http://<ntfy host>/<topic> python3 /path/to/pulse/tools/freshness_warn.py >> /path/to/pulse-freshness.log 2>&1
+```
+
+Set `<API_HOST>` to the address and port of `API_HOST` in `.env`; without `PULSE_API` the script uses `http://127.0.0.1:8899/api`. `--force` pushes once regardless of state, to check that notifications arrive. The other environment variables are listed at the top of the script.
+
+### Changing the PostgreSQL major version
+
+A PostgreSQL major version change needs a data migration, since the data directory is not compatible across major versions. Do not merge a Dependabot PR for a major version as is. Follow these steps instead, which is how the moves from 17 to 18 in 2026-10 and from 18 to 19 in 2026-12 were done.
+
+1. In the repository directory, with the old version still running, run `NEW_PG=postgres:<new tag> bash tools/pg-major-upgrade.sh`, with the tag from the Dependabot PR. It stops the backend to freeze writes (the API keeps serving), exports with the new version's `pg_dump` into `backup/`, restores into `data-new/` in a temporary container of the new version, and compares row counts on both sides
 2. Once the counts match, switch over. This is the only downtime, a dozen seconds or so:
 
     ```bash
     docker compose down
-    sudo mv data data-pg17 && sudo mv data-new data
+    sudo mv data data-old && sudo mv data-new data
     git pull                     # brings in the new docker-compose.yml
     docker compose up -d --build
     ```
 
-3. After `/api/readyz`, the chart endpoints and the next collection run all check out, delete `data-pg17/` and the dump in `backup/`
+3. After `/api/readyz`, `/api/summary` and the next collection run all check out, delete `data-old/` and the dump in `backup/`
 
-From version 18 the data lives in `data/18/docker`, with the whole `/var/lib/postgresql` as the mount point. A future move to 19 can use `pg_upgrade --link` in place within the same mount.
+From version 18 the data lives in `data/<major version>/docker`, currently `data/19/docker`, with the whole `/var/lib/postgresql` as the mount point. A future upgrade can use `pg_upgrade --link` in place within the same mount.
 
 ## 📋 Data Corrections
 
@@ -738,4 +758,4 @@ MIT License - See LICENSE file in project root directory
 
 ---
 
-**Copyright © 2023-2025 anoni.net Pulse Project**
+**Copyright © 2023-2026 anoni.net Pulse Project**
