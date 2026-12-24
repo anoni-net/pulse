@@ -42,7 +42,7 @@ docker-compose logs -f
 
 | 服務 | 職責 |
 |------|------|
-| **db** | PostgreSQL 18，`./data` 掛到 `/var/lib/postgresql` |
+| **db** | PostgreSQL 19，`./data` 掛到 `/var/lib/postgresql` |
 | **db-init** | 一次性執行 `dbtxt/*.sql` 建 schema |
 | **backend** | Alpine crond，每小時第 5 分鐘依序收集十五個國家的資料，DE、NL、US 每天只收一份 |
 | **api** | FastAPI，port 8000 |
