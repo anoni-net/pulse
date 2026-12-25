@@ -3,11 +3,11 @@
 # 在 repo 目錄執行，舊版的 compose 還在跑。這支腳本不停 api，也不切換，
 # 切換（down、換資料目錄、拉新程式、up）由人在確認筆數之後手動做。
 #
-#   COMPOSE_PROJECT=pulse NEW_PG=postgres:18.6-alpine3.24 bash tools/pg-major-upgrade.sh
+#   COMPOSE_PROJECT=pulse NEW_PG=postgres:<新版的標籤> bash tools/pg-major-upgrade.sh
 set -euo pipefail
 
 P=${COMPOSE_PROJECT:-pulse}
-NEW_PG=${NEW_PG:-postgres:18.6-alpine3.24}
+NEW_PG=${NEW_PG:?要指定新版的映像，例如 NEW_PG=postgres:20.0-alpine3.24，標籤跟 Dependabot 的 PR 一致}
 STAMP=$(date +%Y%m%d-%H%M)
 DUMP=pulse-$STAMP.dump
 TMP=$P-pg-restore
