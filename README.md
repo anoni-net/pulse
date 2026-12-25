@@ -137,7 +137,7 @@ docker-compose down
 
 - `GET /api/healthz` - 基本健康檢查，只回版本，不連資料庫
 - `GET /api/readyz` - 就緒檢查，連線資料庫，連不上回 503
-- `GET /api/freshness?hours=4` - 每個國家最新快照的時間與距今幾小時，超過 `hours` 的列在 `stale`。資料庫連不上回 503
+- `GET /api/freshness?hours=4` - 每個國家最新快照的時間與距今幾小時，超過 `hours` 的列在 `stale`。沒有中繼的國家不會有快照，也會列進去，例如澳門從 2026-11-12 起在 Onionoo 上沒有任何中繼。資料庫連不上回 503
 
 `/api/summary` 送 `Cache-Control: public, max-age=300`，與 `summary.py` 行程內的 `TTLCache` 同一個 TTL。健康檢查端點送 `no-store`。
 
@@ -518,7 +518,7 @@ docker-compose down
 
 - `GET /api/healthz` - Basic health check, version only, never touches the database
 - `GET /api/readyz` - Readiness check, opens a database connection, answers 503 when it fails
-- `GET /api/freshness?hours=4` - Latest snapshot of each country and its age in hours; countries older than `hours` are listed in `stale`. Answers 503 when the database is unreachable
+- `GET /api/freshness?hours=4` - Latest snapshot of each country and its age in hours; countries older than `hours` are listed in `stale`. A country without relays gets no snapshots and is listed too: Macau has had no relays on Onionoo since 2026-11-12. Answers 503 when the database is unreachable
 
 `/api/summary` sends `Cache-Control: public, max-age=300`, the same TTL as the in-process `TTLCache` in `summary.py`. Health endpoints send `no-store`.
 
